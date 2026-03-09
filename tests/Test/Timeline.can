@@ -1,0 +1,272 @@
+module Test.Timeline exposing (main, tests)
+
+import Animation.Timeline as Timeline exposing (Timeline, Interruption(..), Transition, Msg(..))
+import Animation.Easing as Easing
+import Animation.Property as Property exposing (Property(..))
+import Test exposing (..)
+import Expect exposing (FloatingPointTolerance(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Timeline"
+        [ initTests
+        , transitionTests
+        , stepTests
+        , progressTests
+        , animateTests
+        , interruptionTests
+        , transitionConfigTests
+        ]
+
+
+initTests : Test
+initTests =
+    describe "init"
+        [ test "initial current state" <| \() ->
+            Expect.equal False (Timeline.current (Timeline.init False))
+        , test "initial previous is Nothing" <| \() ->
+            Expect.equal Nothing (Timeline.previous (Timeline.init False))
+        , test "not running initially" <| \() ->
+            Expect.equal False (Timeline.isRunning (Timeline.init False))
+        , test "progress is 1.0 when not running" <| \() ->
+            Expect.within (Absolute 0.001) 1.0 (Timeline.progress (Timeline.init False))
+        ]
+
+
+transitionTests : Test
+transitionTests =
+    describe "transitionTo"
+        [ test "current state changes" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.easeOut) True
+            in
+            Expect.equal True (Timeline.current tl)
+        , test "previous state is set" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.easeOut) True
+            in
+            Expect.equal (Just False) (Timeline.previous tl)
+        , test "starts running" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.easeOut) True
+            in
+            Expect.equal True (Timeline.isRunning tl)
+        , test "progress starts at 0" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.easeOut) True
+            in
+            Expect.within (Absolute 0.01) 0 (Timeline.progress tl)
+        ]
+
+
+stepTests : Test
+stepTests =
+    describe "step"
+        [ test "step advances progress" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.linear) True
+                    |> Timeline.step 150
+            in
+            Expect.within (Absolute 0.05) 0.5 (Timeline.progress tl)
+        , test "step past duration completes" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.linear) True
+                    |> Timeline.step 400
+            in
+            Expect.equal False (Timeline.isRunning tl)
+        , test "step when not running does nothing" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.step 100
+            in
+            Expect.within (Absolute 0.001) 1.0 (Timeline.progress tl)
+        , test "completed progress is 1.0" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.linear) True
+                    |> Timeline.step 300
+            in
+            Expect.within (Absolute 0.001) 1.0 (Timeline.progress tl)
+        , test "multiple steps accumulate" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.linear) True
+                    |> Timeline.step 100
+                    |> Timeline.step 100
+            in
+            Expect.within (Absolute 0.05) 0.667 (Timeline.progress tl)
+        ]
+
+
+progressTests : Test
+progressTests =
+    describe "progress"
+        [ test "progress at start is 0" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+            in
+            Expect.within (Absolute 0.01) 0 (Timeline.progress tl)
+        , test "progress at 25%" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+                    |> Timeline.step 250
+            in
+            Expect.within (Absolute 0.01) 0.25 (Timeline.progress tl)
+        , test "progress at 50%" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+                    |> Timeline.step 500
+            in
+            Expect.within (Absolute 0.01) 0.5 (Timeline.progress tl)
+        , test "progress at 100%" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+                    |> Timeline.step 1000
+            in
+            Expect.within (Absolute 0.01) 1.0 (Timeline.progress tl)
+        , test "progress with easeIn is less at 50%" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.easeIn) True
+                    |> Timeline.step 500
+            in
+            Expect.lessThan 0.5 (Timeline.progress tl)
+        ]
+
+
+animateTests : Test
+animateTests =
+    describe "animate"
+        [ test "animate returns current props when not transitioning" <| \() ->
+            let
+                tl = Timeline.init True
+                props = Timeline.animate tl (\visible ->
+                    if visible then [ Opacity 1 ] else [ Opacity 0 ])
+            in
+            Expect.equal [ Opacity 1 ] props
+        , test "animate returns current props when completed" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 300 Easing.linear) True
+                    |> Timeline.step 300
+                props = Timeline.animate tl (\visible ->
+                    if visible then [ Opacity 1 ] else [ Opacity 0 ])
+            in
+            Expect.equal [ Opacity 1 ] props
+        , test "animate interpolates at mid-transition" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+                    |> Timeline.step 500
+                props = Timeline.animate tl (\visible ->
+                    if visible then [ Opacity 1 ] else [ Opacity 0 ])
+            in
+            case props of
+                [ Opacity v ] ->
+                    Expect.within (Absolute 0.05) 0.5 v
+
+                _ ->
+                    Expect.fail "Expected single Opacity property"
+        , test "animate at start returns from-props" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) True
+                props = Timeline.animate tl (\visible ->
+                    if visible then [ Opacity 1 ] else [ Opacity 0 ])
+            in
+            case props of
+                [ Opacity v ] ->
+                    Expect.within (Absolute 0.01) 0 v
+
+                _ ->
+                    Expect.fail "Expected single Opacity property"
+        ]
+
+
+interruptionTests : Test
+interruptionTests =
+    describe "interruption"
+        [ test "SnapToNew allows new transition" <| \() ->
+            let
+                tl = Timeline.init 0
+                    |> Timeline.withInterruption SnapToNew
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 1
+                    |> Timeline.step 200
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 2
+            in
+            Expect.equal 2 (Timeline.current tl)
+        , test "SnapToNew resets progress" <| \() ->
+            let
+                tl = Timeline.init 0
+                    |> Timeline.withInterruption SnapToNew
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 1
+                    |> Timeline.step 500
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 2
+            in
+            Expect.within (Absolute 0.01) 0 (Timeline.progress tl)
+        , test "ContinueFromCurrent blocks new transition while running" <| \() ->
+            let
+                tl = Timeline.init 0
+                    |> Timeline.withInterruption ContinueFromCurrent
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 1
+                    |> Timeline.step 200
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 2
+            in
+            Expect.equal 1 (Timeline.current tl)
+        , test "ContinueFromCurrent allows transition when not running" <| \() ->
+            let
+                tl = Timeline.init 0
+                    |> Timeline.withInterruption ContinueFromCurrent
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 1
+                    |> Timeline.step 1000
+                    |> Timeline.transitionTo (Timeline.newTransition 1000 Easing.linear) 2
+            in
+            Expect.equal 2 (Timeline.current tl)
+        ]
+
+
+transitionConfigTests : Test
+transitionConfigTests =
+    describe "transition config"
+        [ test "newTransition creates transition" <| \() ->
+            let
+                tl = Timeline.init False
+                    |> Timeline.transitionTo (Timeline.newTransition 500 Easing.linear) True
+            in
+            Expect.equal True (Timeline.isRunning tl)
+        , test "withDelay delays start" <| \() ->
+            let
+                trans = Timeline.newTransition 300 Easing.linear
+                    |> Timeline.withDelay 100
+                tl = Timeline.init False
+                    |> Timeline.transitionTo trans True
+                    |> Timeline.step 50
+            in
+            Expect.within (Absolute 0.01) 0 (Timeline.progress tl)
+        , test "withDelay allows progress after delay" <| \() ->
+            let
+                trans = Timeline.newTransition 300 Easing.linear
+                    |> Timeline.withDelay 100
+                tl = Timeline.init False
+                    |> Timeline.transitionTo trans True
+                    |> Timeline.step 100
+                    |> Timeline.step 150
+            in
+            Expect.within (Absolute 0.05) 0.5 (Timeline.progress tl)
+        ]

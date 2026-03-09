@@ -1,0 +1,69 @@
+module Animation.Scroll exposing
+    ( ScrollTarget(..), ScrollProgress(..)
+    , scrollProgress, mapProgress
+    , pageScrollTarget, elementScrollTarget
+    )
+
+{-| Scroll-linked and scroll-triggered animation types.
+Provides data types for configuring scroll-based animations.
+
+# Types
+@docs ScrollTarget, ScrollProgress
+
+# Constructors
+@docs pageScrollTarget, elementScrollTarget, scrollProgress
+
+# Mapping
+@docs mapProgress
+-}
+
+
+{-| What scroll position to track. -}
+type ScrollTarget
+    = PageScroll
+    | ElementScroll String
+
+
+{-| A scroll progress value between 0.0 and 1.0 representing
+how far an element or the page has scrolled.
+-}
+type ScrollProgress
+    = ScrollProgress Float
+
+
+{-| Create a scroll progress value from a float.
+The value is clamped to the range 0.0 to 1.0.
+-}
+scrollProgress : Float -> ScrollProgress
+scrollProgress f =
+    ScrollProgress (clampFloat 0 1 f)
+
+
+{-| Extract the float value from a ScrollProgress and apply a function.
+Useful for computing property values based on scroll position.
+
+    mapProgress (\p -> opacity (1 - p)) progress
+-}
+mapProgress : (Float -> a) -> ScrollProgress -> a
+mapProgress fn (ScrollProgress p) =
+    fn p
+
+
+{-| Target the page-level scroll position. -}
+pageScrollTarget : ScrollTarget
+pageScrollTarget =
+    PageScroll
+
+
+{-| Target a specific element's scroll position by its ID. -}
+elementScrollTarget : String -> ScrollTarget
+elementScrollTarget =
+    ElementScroll
+
+
+{-| Clamp a float between bounds. -}
+clampFloat : Float -> Float -> Float -> Float
+clampFloat lo hi v =
+    if v < lo then lo
+    else if v > hi then hi
+    else v

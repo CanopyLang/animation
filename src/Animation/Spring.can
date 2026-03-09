@@ -1,0 +1,221 @@
+module Animation.Spring exposing
+    ( SpringConfig, Spring
+    , config
+    , gentle, wobbly, stiff, slow, molasses
+    , withRestThreshold, withRestSpeedThreshold
+    , create, setTarget, step
+    , position, velocity, isAtRest, target
+    )
+
+{-| Spring physics engine. Solves the damped harmonic oscillator equation
+to produce natural-feeling motion. Configurable mass, stiffness, and damping.
+
+# Configuration
+@docs config
+@docs gentle, wobbly, stiff, slow, molasses
+@docs withRestThreshold, withRestSpeedThreshold
+
+# Creating and Controlling
+@docs create, setTarget, step
+
+# Querying State
+@docs position, velocity, isAtRest, target
+
+# Types
+@docs SpringConfig, Spring
+-}
+
+
+{-| Configuration for a spring animation.
+Controls the physical properties of the simulated spring.
+- stiffness: higher = faster motion
+- damping: higher = less oscillation
+- mass: higher = more inertia
+-}
+type SpringConfig
+    = SpringConfig
+        { stiffness : Float
+        , damping : Float
+        , mass : Float
+        , restThreshold : Float
+        , restSpeedThreshold : Float
+        }
+
+
+{-| A spring animation state tracking position and velocity.
+Stored in the model and advanced each frame via `step`.
+-}
+type Spring
+    = Spring
+        { pos : Float
+        , vel : Float
+        , tgt : Float
+        , cfg : SpringConfig
+        , rest : Bool
+        }
+
+
+{-| Create a spring configuration.
+- stiffness: higher = faster motion (default 170)
+- damping: higher = less oscillation (default 26)
+- mass: higher = more inertia (default 1)
+-}
+config : Float -> Float -> Float -> SpringConfig
+config s d m =
+    SpringConfig
+        { stiffness = s
+        , damping = d
+        , mass = m
+        , restThreshold = 0.01
+        , restSpeedThreshold = 0.01
+        }
+
+
+{-| Gentle spring — low stiffness, moderate damping.
+Good for subtle, slow animations.
+-}
+gentle : SpringConfig
+gentle =
+    config 120 14 1
+
+
+{-| Wobbly spring — moderate stiffness, low damping.
+Good for bouncy, playful animations.
+-}
+wobbly : SpringConfig
+wobbly =
+    config 180 12 1
+
+
+{-| Stiff spring — high stiffness, high damping.
+Good for snappy, responsive animations.
+-}
+stiff : SpringConfig
+stiff =
+    config 210 20 1
+
+
+{-| Slow spring — low stiffness, high damping.
+Good for heavy, deliberate animations.
+-}
+slow : SpringConfig
+slow =
+    config 120 26 1
+
+
+{-| Molasses spring — very low stiffness, very high damping.
+Good for very slow, viscous animations.
+-}
+molasses : SpringConfig
+molasses =
+    config 60 35 1
+
+
+{-| Set the threshold below which the spring is considered at rest.
+Default is 0.01.
+-}
+withRestThreshold : Float -> SpringConfig -> SpringConfig
+withRestThreshold threshold (SpringConfig cfg) =
+    SpringConfig { cfg | restThreshold = threshold }
+
+
+{-| Set the velocity threshold below which the spring is considered at rest.
+Default is 0.01.
+-}
+withRestSpeedThreshold : Float -> SpringConfig -> SpringConfig
+withRestSpeedThreshold threshold (SpringConfig cfg) =
+    SpringConfig { cfg | restSpeedThreshold = threshold }
+
+
+{-| Create a spring at an initial position with zero velocity.
+
+    create gentle 0
+-}
+create : SpringConfig -> Float -> Spring
+create cfg initialPos =
+    Spring
+        { pos = initialPos
+        , vel = 0
+        , tgt = initialPos
+        , cfg = cfg
+        , rest = True
+        }
+
+
+{-| Set a new target for the spring to animate toward.
+
+    setTarget 100 mySpring
+-}
+setTarget : Float -> Spring -> Spring
+setTarget newTarget (Spring s) =
+    if newTarget == s.tgt && s.rest then
+        Spring s
+    else
+        Spring { s | tgt = newTarget, rest = False }
+
+
+{-| Advance the spring simulation by a time delta in milliseconds.
+Uses semi-implicit Euler integration for stability.
+-}
+step : Float -> Spring -> Spring
+step dtMs (Spring s) =
+    if s.rest then
+        Spring s
+    else
+        let
+            (SpringConfig cfg) =
+                s.cfg
+
+            dt =
+                dtMs / 1000
+
+            displacement =
+                s.pos - s.tgt
+
+            springForce =
+                negate (cfg.stiffness * displacement)
+
+            dampingForce =
+                negate (cfg.damping * s.vel)
+
+            acceleration =
+                (springForce + dampingForce) / cfg.mass
+
+            newVel =
+                s.vel + acceleration * dt
+
+            newPos =
+                s.pos + newVel * dt
+
+            isSettled =
+                abs (newPos - s.tgt) < cfg.restThreshold
+                    && abs newVel < cfg.restSpeedThreshold
+        in
+        if isSettled then
+            Spring { s | pos = s.tgt, vel = 0, rest = True }
+        else
+            Spring { s | pos = newPos, vel = newVel }
+
+
+{-| Get the current position of the spring. -}
+position : Spring -> Float
+position (Spring s) =
+    s.pos
+
+
+{-| Get the current velocity of the spring. -}
+velocity : Spring -> Float
+velocity (Spring s) =
+    s.vel
+
+
+{-| Check whether the spring has settled at its target. -}
+isAtRest : Spring -> Bool
+isAtRest (Spring s) =
+    s.rest
+
+
+{-| Get the target the spring is animating toward. -}
+target : Spring -> Float
+target (Spring s) =
+    s.tgt

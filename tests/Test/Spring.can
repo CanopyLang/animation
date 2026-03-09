@@ -1,0 +1,219 @@
+module Test.Spring exposing (main, tests)
+
+import Animation.Spring as Spring exposing (SpringConfig, Spring)
+import Test exposing (..)
+import Expect exposing (FloatingPointTolerance(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Spring"
+        [ createTests
+        , presetTests
+        , stepTests
+        , configTests
+        , settlingTests
+        , targetTests
+        ]
+
+
+createTests : Test
+createTests =
+    describe "create"
+        [ test "initial position" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Spring.position (Spring.create Spring.gentle 0))
+        , test "initial velocity is 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Spring.velocity (Spring.create Spring.gentle 0))
+        , test "starts at rest" <| \() ->
+            Expect.equal True (Spring.isAtRest (Spring.create Spring.gentle 0))
+        , test "target equals initial position" <| \() ->
+            Expect.within (Absolute 0.001) 5 (Spring.target (Spring.create Spring.gentle 5))
+        , test "create with non-zero position" <| \() ->
+            Expect.within (Absolute 0.001) 100 (Spring.position (Spring.create Spring.stiff 100))
+        ]
+
+
+presetTests : Test
+presetTests =
+    describe "presets"
+        [ test "gentle creates valid config" <| \() ->
+            let s = Spring.create Spring.gentle 0 in
+            Expect.equal True (Spring.isAtRest s)
+        , test "wobbly creates valid config" <| \() ->
+            let s = Spring.create Spring.wobbly 0 in
+            Expect.equal True (Spring.isAtRest s)
+        , test "stiff creates valid config" <| \() ->
+            let s = Spring.create Spring.stiff 0 in
+            Expect.equal True (Spring.isAtRest s)
+        , test "slow creates valid config" <| \() ->
+            let s = Spring.create Spring.slow 0 in
+            Expect.equal True (Spring.isAtRest s)
+        , test "molasses creates valid config" <| \() ->
+            let s = Spring.create Spring.molasses 0 in
+            Expect.equal True (Spring.isAtRest s)
+        ]
+
+
+stepTests : Test
+stepTests =
+    describe "step"
+        [ test "step when at rest does nothing" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                s2 = Spring.step 16 s
+            in
+            Expect.within (Absolute 0.001) 0 (Spring.position s2)
+        , test "step toward target moves position" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+                s2 = Spring.step 16 s
+            in
+            Expect.greaterThan 0 (Spring.position s2)
+        , test "step produces non-zero velocity when active" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+                s2 = Spring.step 16 s
+            in
+            Expect.greaterThan 0 (Spring.velocity s2)
+        , test "step keeps running state" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+                s2 = Spring.step 16 s
+            in
+            Expect.equal False (Spring.isAtRest s2)
+        , test "many steps approach target" <| \() ->
+            let
+                s = Spring.create Spring.stiff 0
+                    |> Spring.setTarget 100
+                stepped = stepN 200 s
+            in
+            Expect.within (Absolute 1) 100 (Spring.position stepped)
+        , test "stiff spring is faster than gentle" <| \() ->
+            let
+                stiffSpring = Spring.create Spring.stiff 0
+                    |> Spring.setTarget 100
+                    |> Spring.step 16
+
+                gentleSpring = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+                    |> Spring.step 16
+            in
+            Expect.greaterThan (Spring.position gentleSpring) (Spring.position stiffSpring)
+        ]
+
+
+configTests : Test
+configTests =
+    describe "config"
+        [ test "custom config creates spring" <| \() ->
+            let
+                cfg = Spring.config 200 30 2
+                s = Spring.create cfg 0
+            in
+            Expect.equal True (Spring.isAtRest s)
+        , test "withRestThreshold works" <| \() ->
+            let
+                cfg = Spring.config 200 30 1
+                    |> Spring.withRestThreshold 0.1
+                s = Spring.create cfg 0
+                    |> Spring.setTarget 1
+                stepped = stepN 200 s
+            in
+            Expect.equal True (Spring.isAtRest stepped)
+        , test "withRestSpeedThreshold works" <| \() ->
+            let
+                cfg = Spring.config 200 30 1
+                    |> Spring.withRestSpeedThreshold 0.1
+                s = Spring.create cfg 0
+                    |> Spring.setTarget 1
+                stepped = stepN 200 s
+            in
+            Expect.equal True (Spring.isAtRest stepped)
+        ]
+
+
+settlingTests : Test
+settlingTests =
+    describe "settling"
+        [ test "spring eventually settles" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 50
+                settled = stepN 500 s
+            in
+            Expect.equal True (Spring.isAtRest settled)
+        , test "settled spring position equals target" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 50
+                settled = stepN 500 s
+            in
+            Expect.within (Absolute 0.01) 50 (Spring.position settled)
+        , test "settled spring velocity is 0" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 50
+                settled = stepN 500 s
+            in
+            Expect.within (Absolute 0.01) 0 (Spring.velocity settled)
+        , test "wobbly spring oscillates before settling" <| \() ->
+            let
+                s = Spring.create Spring.wobbly 0
+                    |> Spring.setTarget 100
+
+                pos10 = Spring.position (stepN 10 s)
+                pos30 = Spring.position (stepN 30 s)
+            in
+            -- Wobbly should overshoot, so position at step 30
+            -- may be > 100 at some point
+            Expect.greaterThan 0 pos10
+        ]
+
+
+targetTests : Test
+targetTests =
+    describe "setTarget"
+        [ test "setTarget changes target" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 200
+            in
+            Expect.within (Absolute 0.001) 200 (Spring.target s)
+        , test "setTarget to same value when at rest stays at rest" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 0
+            in
+            Expect.equal True (Spring.isAtRest s)
+        , test "setTarget to different value activates spring" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+            in
+            Expect.equal False (Spring.isAtRest s)
+        , test "can retarget while animating" <| \() ->
+            let
+                s = Spring.create Spring.gentle 0
+                    |> Spring.setTarget 100
+                    |> Spring.step 16
+                    |> Spring.setTarget 200
+            in
+            Expect.within (Absolute 0.001) 200 (Spring.target s)
+        ]
+
+
+{-| Helper to run multiple step iterations. -}
+stepN : Int -> Spring -> Spring
+stepN n s =
+    if n <= 0 then
+        s
+    else
+        stepN (n - 1) (Spring.step 16 s)

@@ -1,0 +1,120 @@
+module Animation.Transition exposing
+    ( Presence(..)
+    , TransitionConfig
+    , transitionConfig
+    , track
+    , ViewTransitionConfig
+    , viewTransition
+    )
+
+{-| Enter/exit animations for elements. Handles the problem of keeping
+DOM nodes alive during exit animations by tracking presence state.
+
+# Element Transitions
+@docs transitionConfig, track
+
+# View Transitions
+@docs viewTransition
+
+# Types
+@docs Presence, TransitionConfig, ViewTransitionConfig
+-}
+
+import Animation.Easing as Easing exposing (Easing)
+
+
+{-| Transition state for an element that can enter, be present, or exit.
+The Exiting state keeps the element in the DOM long enough for its
+exit animation to complete before removal.
+-}
+type Presence
+    = Entering
+    | Present
+    | Exiting
+
+
+{-| Configuration for enter/exit transitions applied to an element. -}
+type TransitionConfig
+    = TransitionConfig
+        { enterDuration : Float
+        , exitDuration : Float
+        }
+
+
+{-| Configuration for a view transition (route-level).
+Uses the View Transitions API where available, falls back
+to CSS crossfade otherwise.
+-}
+type ViewTransitionConfig
+    = ViewTransitionConfig
+        { name : String
+        , duration : Float
+        , easing : Easing
+        }
+
+
+{-| Create a transition configuration with enter and exit durations.
+
+    transitionConfig
+        { enterDuration = 200
+        , exitDuration = 150
+        }
+-}
+transitionConfig : { enterDuration : Float, exitDuration : Float } -> TransitionConfig
+transitionConfig cfg =
+    TransitionConfig cfg
+
+
+{-| Track the presence state of an element for enter/exit animations.
+Given whether the element should be visible and its current presence,
+returns the updated presence state.
+
+When transitioning from visible to hidden, the presence moves to Exiting
+so the caller can keep the element in the DOM for the exit animation.
+When transitioning from hidden to visible, the presence moves to Entering.
+-}
+track : Bool -> Presence -> Presence
+track visible presence =
+    if visible then
+        trackVisible presence
+    else
+        trackHidden presence
+
+
+trackVisible : Presence -> Presence
+trackVisible presence =
+    case presence of
+        Exiting ->
+            Entering
+
+        Entering ->
+            Present
+
+        Present ->
+            Present
+
+
+trackHidden : Presence -> Presence
+trackHidden presence =
+    case presence of
+        Present ->
+            Exiting
+
+        Entering ->
+            Exiting
+
+        Exiting ->
+            Exiting
+
+
+{-| Create a view transition configuration for route changes.
+
+    viewTransition
+        { name = "page"
+        , duration = 300
+        , easing = Easing.easeInOut
+        }
+-}
+viewTransition : { name : String, duration : Float, easing : Easing } -> ViewTransitionConfig
+viewTransition cfg =
+    ViewTransitionConfig cfg

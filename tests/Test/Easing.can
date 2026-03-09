@@ -1,0 +1,145 @@
+module Test.Easing exposing (main, tests)
+
+import Animation.Easing as Easing exposing (Easing(..), StepPosition(..))
+import Test exposing (..)
+import Expect exposing (FloatingPointTolerance(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Easing"
+        [ applyTests
+        , cssStringTests
+        , constructorTests
+        , cubicBezierTests
+        , stepsTests
+        ]
+
+
+applyTests : Test
+applyTests =
+    describe "apply"
+        [ test "linear at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply Easing.linear 0)
+        , test "linear at 0.5" <| \() ->
+            Expect.within (Absolute 0.001) 0.5 (Easing.apply Easing.linear 0.5)
+        , test "linear at 1" <| \() ->
+            Expect.within (Absolute 0.001) 1.0 (Easing.apply Easing.linear 1.0)
+        , test "ease at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply Easing.ease 0)
+        , test "ease at 1" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply Easing.ease 1.0)
+        , test "easeIn at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply Easing.easeIn 0)
+        , test "easeIn at 1" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply Easing.easeIn 1.0)
+        , test "easeIn slower than linear at 0.5" <| \() ->
+            Expect.lessThan 0.5 (Easing.apply Easing.easeIn 0.5)
+        , test "easeOut at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply Easing.easeOut 0)
+        , test "easeOut at 1" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply Easing.easeOut 1.0)
+        , test "easeOut faster than linear at 0.5" <| \() ->
+            Expect.greaterThan 0.5 (Easing.apply Easing.easeOut 0.5)
+        , test "easeInOut at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply Easing.easeInOut 0)
+        , test "easeInOut at 1" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply Easing.easeInOut 1.0)
+        , test "customFn identity" <| \() ->
+            Expect.within (Absolute 0.001) 0.7 (Easing.apply (Easing.customFn identity) 0.7)
+        , test "customFn square" <| \() ->
+            Expect.within (Absolute 0.001) 0.25 (Easing.apply (Easing.customFn (\t -> t * t)) 0.5)
+        ]
+
+
+cubicBezierTests : Test
+cubicBezierTests =
+    describe "cubicBezier"
+        [ test "linear equivalent at 0" <| \() ->
+            Expect.within (Absolute 0.01) 0 (Easing.apply (Easing.cubicBezier 0 0 1 1) 0)
+        , test "linear equivalent at 0.5" <| \() ->
+            Expect.within (Absolute 0.05) 0.5 (Easing.apply (Easing.cubicBezier 0 0 1 1) 0.5)
+        , test "linear equivalent at 1" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply (Easing.cubicBezier 0 0 1 1) 1.0)
+        , test "ease equivalent start" <| \() ->
+            Expect.within (Absolute 0.01) 0 (Easing.apply (Easing.cubicBezier 0.25 0.1 0.25 1.0) 0)
+        , test "ease equivalent end" <| \() ->
+            Expect.within (Absolute 0.01) 1.0 (Easing.apply (Easing.cubicBezier 0.25 0.1 0.25 1.0) 1.0)
+        ]
+
+
+stepsTests : Test
+stepsTests =
+    describe "steps"
+        [ test "steps 4 StepEnd at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply (Easing.steps 4 StepEnd) 0)
+        , test "steps 4 StepEnd at 0.24" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply (Easing.steps 4 StepEnd) 0.24)
+        , test "steps 4 StepEnd at 0.25" <| \() ->
+            Expect.within (Absolute 0.001) 0.25 (Easing.apply (Easing.steps 4 StepEnd) 0.25)
+        , test "steps 4 StepEnd at 0.5" <| \() ->
+            Expect.within (Absolute 0.001) 0.5 (Easing.apply (Easing.steps 4 StepEnd) 0.5)
+        , test "steps 4 StepStart at 0.01" <| \() ->
+            Expect.within (Absolute 0.001) 0.25 (Easing.apply (Easing.steps 4 StepStart) 0.01)
+        , test "steps 4 StepStart at 0.25" <| \() ->
+            Expect.within (Absolute 0.001) 0.25 (Easing.apply (Easing.steps 4 StepStart) 0.25)
+        , test "steps 4 StepStart at 0.26" <| \() ->
+            Expect.within (Absolute 0.001) 0.5 (Easing.apply (Easing.steps 4 StepStart) 0.26)
+        , test "steps 1 StepEnd at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply (Easing.steps 1 StepEnd) 0)
+        , test "steps 1 StepEnd at 0.99" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Easing.apply (Easing.steps 1 StepEnd) 0.99)
+        , test "steps 1 StepEnd at 1" <| \() ->
+            Expect.within (Absolute 0.001) 1.0 (Easing.apply (Easing.steps 1 StepEnd) 1.0)
+        , test "steps 2 StepEnd at 0.75" <| \() ->
+            Expect.within (Absolute 0.001) 0.5 (Easing.apply (Easing.steps 2 StepEnd) 0.75)
+        , test "steps 2 StepStart at 0.51" <| \() ->
+            Expect.within (Absolute 0.001) 1.0 (Easing.apply (Easing.steps 2 StepStart) 0.51)
+        , test "steps 10 StepEnd at 0.35" <| \() ->
+            Expect.within (Absolute 0.001) 0.3 (Easing.apply (Easing.steps 10 StepEnd) 0.35)
+        ]
+
+
+cssStringTests : Test
+cssStringTests =
+    describe "toCssString"
+        [ test "linear" <| \() ->
+            Expect.equal (Just "linear") (Easing.toCssString Easing.linear)
+        , test "ease" <| \() ->
+            Expect.equal (Just "ease") (Easing.toCssString Easing.ease)
+        , test "ease-in" <| \() ->
+            Expect.equal (Just "ease-in") (Easing.toCssString Easing.easeIn)
+        , test "ease-out" <| \() ->
+            Expect.equal (Just "ease-out") (Easing.toCssString Easing.easeOut)
+        , test "ease-in-out" <| \() ->
+            Expect.equal (Just "ease-in-out") (Easing.toCssString Easing.easeInOut)
+        , test "cubicBezier" <| \() ->
+            Expect.equal (Just "cubic-bezier(0.4, 0, 0.2, 1)") (Easing.toCssString (Easing.cubicBezier 0.4 0 0.2 1))
+        , test "steps with StepEnd" <| \() ->
+            Expect.equal (Just "steps(4, end)") (Easing.toCssString (Easing.steps 4 StepEnd))
+        , test "steps with StepStart" <| \() ->
+            Expect.equal (Just "steps(3, start)") (Easing.toCssString (Easing.steps 3 StepStart))
+        , test "customFn returns Nothing" <| \() ->
+            Expect.equal Nothing (Easing.toCssString (Easing.customFn identity))
+        ]
+
+
+constructorTests : Test
+constructorTests =
+    describe "Constructors"
+        [ test "linear is Linear" <| \() ->
+            Expect.equal (Just "linear") (Easing.toCssString Easing.linear)
+        , test "ease is Ease" <| \() ->
+            Expect.equal (Just "ease") (Easing.toCssString Easing.ease)
+        , test "easeIn is EaseIn" <| \() ->
+            Expect.equal (Just "ease-in") (Easing.toCssString Easing.easeIn)
+        , test "easeOut is EaseOut" <| \() ->
+            Expect.equal (Just "ease-out") (Easing.toCssString Easing.easeOut)
+        , test "easeInOut is EaseInOut" <| \() ->
+            Expect.equal (Just "ease-in-out") (Easing.toCssString Easing.easeInOut)
+        ]

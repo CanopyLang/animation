@@ -1,0 +1,285 @@
+module Animation.Easing exposing
+    ( Easing(..), StepPosition(..)
+    , linear, ease, easeIn, easeOut, easeInOut
+    , cubicBezier, steps, customFn
+    , apply
+    , toCssString
+    )
+
+{-| Easing functions for timing curves. Provides named easings and custom
+cubic-bezier construction. Used by both stateless and stateful animations.
+
+# Named Easings
+@docs linear, ease, easeIn, easeOut, easeInOut
+
+# Custom Easings
+@docs cubicBezier, steps, customFn
+
+# Application
+@docs apply
+
+# CSS Output
+@docs toCssString
+
+# Types
+@docs Easing, StepPosition
+-}
+
+
+{-| An easing function that maps progress [0, 1] to output [0, 1].
+CSS-based easings are used for stateless animations.
+Function-based easings are used for stateful animations.
+-}
+type Easing
+    = Linear
+    | Ease
+    | EaseIn
+    | EaseOut
+    | EaseInOut
+    | CubicBezier Float Float Float Float
+    | Steps Int StepPosition
+    | CustomEasing (Float -> Float)
+
+
+{-| Where each step occurs in a stepped easing. -}
+type StepPosition
+    = StepStart
+    | StepEnd
+
+
+{-| Linear easing — no acceleration or deceleration. -}
+linear : Easing
+linear =
+    Linear
+
+
+{-| Default CSS ease — slight acceleration then deceleration.
+Equivalent to cubic-bezier(0.25, 0.1, 0.25, 1.0).
+-}
+ease : Easing
+ease =
+    Ease
+
+
+{-| Ease in — starts slow, accelerates.
+Equivalent to cubic-bezier(0.42, 0, 1.0, 1.0).
+-}
+easeIn : Easing
+easeIn =
+    EaseIn
+
+
+{-| Ease out — starts fast, decelerates.
+Equivalent to cubic-bezier(0, 0, 0.58, 1.0).
+-}
+easeOut : Easing
+easeOut =
+    EaseOut
+
+
+{-| Ease in and out — accelerates then decelerates.
+Equivalent to cubic-bezier(0.42, 0, 0.58, 1.0).
+-}
+easeInOut : Easing
+easeInOut =
+    EaseInOut
+
+
+{-| Custom cubic bezier easing from four control points.
+
+    cubicBezier 0.68 -0.55 0.27 1.55  -- overshoot easing
+-}
+cubicBezier : Float -> Float -> Float -> Float -> Easing
+cubicBezier =
+    CubicBezier
+
+
+{-| Stepped easing that jumps between discrete values.
+
+    steps 4 StepEnd  -- 4 discrete steps
+-}
+steps : Int -> StepPosition -> Easing
+steps =
+    Steps
+
+
+{-| Create a custom easing from a function that maps [0,1] -> [0,1].
+Only usable with stateful animations (Timeline/Spring), not CSS-based.
+-}
+customFn : (Float -> Float) -> Easing
+customFn =
+    CustomEasing
+
+
+{-| Apply an easing function to a progress value (0.0 to 1.0).
+Returns the eased output value.
+-}
+apply : Easing -> Float -> Float
+apply easing t =
+    case easing of
+        Linear ->
+            t
+
+        Ease ->
+            evaluateCubicBezier 0.25 0.1 0.25 1.0 t
+
+        EaseIn ->
+            evaluateCubicBezier 0.42 0 1.0 1.0 t
+
+        EaseOut ->
+            evaluateCubicBezier 0 0 0.58 1.0 t
+
+        EaseInOut ->
+            evaluateCubicBezier 0.42 0 0.58 1.0 t
+
+        CubicBezier x1 y1 x2 y2 ->
+            evaluateCubicBezier x1 y1 x2 y2 t
+
+        Steps n pos ->
+            evaluateSteps n pos t
+
+        CustomEasing fn ->
+            fn t
+
+
+{-| Convert an easing to its CSS representation.
+Returns Nothing for CustomEasing (which has no CSS equivalent).
+-}
+toCssString : Easing -> Maybe String
+toCssString easing =
+    case easing of
+        Linear ->
+            Just "linear"
+
+        Ease ->
+            Just "ease"
+
+        EaseIn ->
+            Just "ease-in"
+
+        EaseOut ->
+            Just "ease-out"
+
+        EaseInOut ->
+            Just "ease-in-out"
+
+        CubicBezier x1 y1 x2 y2 ->
+            Just
+                ("cubic-bezier("
+                    ++ String.fromFloat x1
+                    ++ ", "
+                    ++ String.fromFloat y1
+                    ++ ", "
+                    ++ String.fromFloat x2
+                    ++ ", "
+                    ++ String.fromFloat y2
+                    ++ ")"
+                )
+
+        Steps n pos ->
+            Just
+                ("steps("
+                    ++ String.fromInt n
+                    ++ ", "
+                    ++ stepPositionToCss pos
+                    ++ ")"
+                )
+
+        CustomEasing _ ->
+            Nothing
+
+
+stepPositionToCss : StepPosition -> String
+stepPositionToCss pos =
+    case pos of
+        StepStart ->
+            "start"
+
+        StepEnd ->
+            "end"
+
+
+{-| Evaluate a cubic bezier curve at parameter t.
+Uses Newton-Raphson iteration to find the t parameter for a given x,
+then evaluates the y coordinate.
+-}
+evaluateCubicBezier : Float -> Float -> Float -> Float -> Float -> Float
+evaluateCubicBezier x1 y1 x2 y2 t =
+    let
+        bezierT =
+            findBezierT x1 x2 t 0 1 8
+    in
+    cubicBezierY y1 y2 bezierT
+
+
+{-| Find the bezier parameter that produces a given x value
+using binary search. The iterCount limits recursion depth.
+-}
+findBezierT : Float -> Float -> Float -> Float -> Float -> Int -> Float
+findBezierT x1 x2 targetX lo hi iterCount =
+    if iterCount <= 0 then
+        (lo + hi) / 2
+    else
+        let
+            mid =
+                (lo + hi) / 2
+
+            xAtMid =
+                cubicBezierX x1 x2 mid
+        in
+        if abs (xAtMid - targetX) < 0.0001 then
+            mid
+        else if xAtMid < targetX then
+            findBezierT x1 x2 targetX mid hi (iterCount - 1)
+        else
+            findBezierT x1 x2 targetX lo mid (iterCount - 1)
+
+
+{-| Evaluate the x coordinate of a cubic bezier at parameter t.
+The bezier is defined by control points (0,0), (x1,_), (x2,_), (1,1).
+-}
+cubicBezierX : Float -> Float -> Float -> Float
+cubicBezierX x1 x2 t =
+    let
+        mt = 1 - t
+    in
+    3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t
+
+
+{-| Evaluate the y coordinate of a cubic bezier at parameter t.
+The bezier is defined by control points (0,0), (_,y1), (_,y2), (1,1).
+-}
+cubicBezierY : Float -> Float -> Float -> Float
+cubicBezierY y1 y2 t =
+    let
+        mt = 1 - t
+    in
+    3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t
+
+
+{-| Evaluate a stepped easing function.
+Divides the animation into n equal steps.
+-}
+evaluateSteps : Int -> StepPosition -> Float -> Float
+evaluateSteps n pos t =
+    let
+        nf =
+            toFloat n
+
+        step =
+            case pos of
+                StepStart ->
+                    toFloat (ceiling (t * nf)) / nf
+
+                StepEnd ->
+                    toFloat (floor (t * nf)) / nf
+    in
+    clampFloat 0 1 step
+
+
+{-| Clamp a float between bounds. -}
+clampFloat : Float -> Float -> Float -> Float
+clampFloat lo hi v =
+    if v < lo then lo
+    else if v > hi then hi
+    else v

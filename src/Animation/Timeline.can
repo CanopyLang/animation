@@ -1,0 +1,275 @@
+module Animation.Timeline exposing
+    ( Timeline, Interruption(..), Transition, Msg(..)
+    , init
+    , transitionTo, withInterruption
+    , step, progress, current, previous, isRunning
+    , animate
+    , newTransition, withDelay
+    )
+
+{-| Stateful timeline-based animations integrated with The Elm Architecture.
+Tracks state transitions over time. When the model's state changes, the
+timeline interpolates between the old and new states.
+
+# Creating
+@docs init
+
+# Transitioning
+@docs transitionTo, newTransition, withDelay
+
+# Configuration
+@docs withInterruption
+
+# Updating
+@docs step
+
+# Querying
+@docs progress, current, previous, isRunning
+
+# Animating
+@docs animate
+
+# Types
+@docs Timeline, Interruption, Transition, Msg
+-}
+
+import Animation.Easing as Easing exposing (Easing)
+import Animation.Property as Property exposing (Property)
+
+
+{-| A timeline that tracks transitions between states.
+Stored in the application model. As the state changes, the timeline
+records the transition with timing information for interpolation.
+-}
+type Timeline state
+    = Timeline
+        { current : state
+        , prev : Maybe state
+        , elapsed : Float
+        , dur : Float
+        , easing : Easing
+        , interruption : Interruption
+        , running : Bool
+        , transDelay : Float
+        , delayElapsed : Float
+        }
+
+
+{-| How to handle a new transition while one is already running. -}
+type Interruption
+    = SnapToNew
+    | ContinueFromCurrent
+
+
+{-| Configuration for a timeline transition. -}
+type Transition
+    = Transition
+        { duration : Float
+        , easing : Easing
+        , delay : Float
+        }
+
+
+{-| Messages produced by the timeline system. -}
+type Msg
+    = Tick Float
+
+
+{-| Create a new timeline with an initial state.
+
+    init False
+-}
+init : state -> Timeline state
+init state =
+    Timeline
+        { current = state
+        , prev = Nothing
+        , elapsed = 0
+        , dur = 300
+        , easing = Easing.easeInOut
+        , interruption = SnapToNew
+        , running = False
+        , transDelay = 0
+        , delayElapsed = 0
+        }
+
+
+{-| Create a transition configuration with duration (ms) and easing.
+
+    newTransition 300 Easing.easeOut
+-}
+newTransition : Float -> Easing -> Transition
+newTransition dur eas =
+    Transition { duration = dur, easing = eas, delay = 0 }
+
+
+{-| Add a delay before a transition begins.
+
+    withDelay 100 (newTransition 300 Easing.easeOut)
+-}
+withDelay : Float -> Transition -> Transition
+withDelay d (Transition t) =
+    Transition { t | delay = d }
+
+
+{-| Transition the timeline to a new state.
+If the timeline is currently animating, the interruption strategy
+determines behavior.
+
+    model.visibility
+        |> transitionTo (newTransition 300 Easing.easeOut) True
+-}
+transitionTo : Transition -> state -> Timeline state -> Timeline state
+transitionTo (Transition trans) newState (Timeline tl) =
+    case tl.interruption of
+        SnapToNew ->
+            Timeline
+                { tl
+                    | prev = Just tl.current
+                    , current = newState
+                    , elapsed = 0
+                    , dur = trans.duration
+                    , easing = trans.easing
+                    , running = True
+                    , transDelay = trans.delay
+                    , delayElapsed = 0
+                }
+
+        ContinueFromCurrent ->
+            if tl.running then
+                Timeline tl
+            else
+                Timeline
+                    { tl
+                        | prev = Just tl.current
+                        , current = newState
+                        , elapsed = 0
+                        , dur = trans.duration
+                        , easing = trans.easing
+                        , running = True
+                        , transDelay = trans.delay
+                        , delayElapsed = 0
+                    }
+
+
+{-| Set the interruption strategy for the timeline.
+
+    timeline |> withInterruption ContinueFromCurrent
+-}
+withInterruption : Interruption -> Timeline state -> Timeline state
+withInterruption int (Timeline tl) =
+    Timeline { tl | interruption = int }
+
+
+{-| Advance the timeline by a time delta (in milliseconds).
+Called from the subscription tick handler.
+
+    step delta model.visibility
+-}
+step : Float -> Timeline state -> Timeline state
+step delta (Timeline tl) =
+    if not tl.running then
+        Timeline tl
+    else if tl.delayElapsed < tl.transDelay then
+        Timeline { tl | delayElapsed = tl.delayElapsed + delta }
+    else
+        let
+            newElapsed =
+                tl.elapsed + delta
+        in
+        if newElapsed >= tl.dur then
+            Timeline { tl | elapsed = tl.dur, running = False }
+        else
+            Timeline { tl | elapsed = newElapsed }
+
+
+{-| Get the current progress of the transition as a value between 0.0 and 1.0.
+Returns 1.0 when the animation is complete or no animation is running.
+-}
+progress : Timeline state -> Float
+progress (Timeline tl) =
+    if not tl.running then
+        1.0
+    else if tl.delayElapsed < tl.transDelay then
+        0.0
+    else if tl.dur <= 0 then
+        1.0
+    else
+        let
+            rawProgress =
+                clampFloat 0 1 (tl.elapsed / tl.dur)
+        in
+        Easing.apply tl.easing rawProgress
+
+
+{-| Get the current (destination) state of the timeline. -}
+current : Timeline state -> state
+current (Timeline tl) =
+    tl.current
+
+
+{-| Get the previous state of the timeline (what we're transitioning from).
+Returns Nothing if no transition has occurred.
+-}
+previous : Timeline state -> Maybe state
+previous (Timeline tl) =
+    tl.prev
+
+
+{-| Check whether the timeline is currently animating. -}
+isRunning : Timeline state -> Bool
+isRunning (Timeline tl) =
+    tl.running
+
+
+{-| Compute interpolated properties from the timeline's current progress.
+The function maps each possible state to a list of properties, and the
+timeline interpolates between the previous and current state's values.
+
+    animate model.visibility
+        (\visible -> if visible then [ opacity 1 ] else [ opacity 0 ])
+-}
+animate : Timeline state -> (state -> List Property) -> List Property
+animate (Timeline tl) toProps =
+    case tl.prev of
+        Nothing ->
+            toProps tl.current
+
+        Just prevState ->
+            if not tl.running then
+                toProps tl.current
+            else
+                let
+                    p =
+                        progress (Timeline tl)
+
+                    fromProps =
+                        toProps prevState
+
+                    destProps =
+                        toProps tl.current
+                in
+                interpolateProps p fromProps destProps
+
+
+{-| Interpolate between two lists of properties pairwise.
+If lists differ in length, extra properties from the longer list
+are dropped.
+-}
+interpolateProps : Float -> List Property -> List Property -> List Property
+interpolateProps t fromList toList =
+    List.map2 (interpolatePair t) fromList toList
+        |> List.filterMap identity
+
+
+interpolatePair : Float -> Property -> Property -> Maybe Property
+interpolatePair t a b =
+    Property.interpolate t a b
+
+
+{-| Clamp a float between bounds. -}
+clampFloat : Float -> Float -> Float -> Float
+clampFloat lo hi v =
+    if v < lo then lo
+    else if v > hi then hi
+    else v

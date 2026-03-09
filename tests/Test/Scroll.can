@@ -1,0 +1,61 @@
+module Test.Scroll exposing (main, tests)
+
+import Animation.Scroll as Scroll exposing (ScrollTarget(..), ScrollProgress(..))
+import Test exposing (..)
+import Expect exposing (FloatingPointTolerance(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Scroll"
+        [ scrollProgressTests
+        , scrollTargetTests
+        , mapProgressTests
+        ]
+
+
+scrollProgressTests : Test
+scrollProgressTests =
+    describe "scrollProgress"
+        [ test "scrollProgress 0" <| \() ->
+            Expect.equal (ScrollProgress 0) (Scroll.scrollProgress 0)
+        , test "scrollProgress 1" <| \() ->
+            Expect.equal (ScrollProgress 1) (Scroll.scrollProgress 1)
+        , test "scrollProgress 0.5" <| \() ->
+            Expect.equal (ScrollProgress 0.5) (Scroll.scrollProgress 0.5)
+        , test "scrollProgress clamps below 0" <| \() ->
+            Expect.equal (ScrollProgress 0) (Scroll.scrollProgress -0.5)
+        , test "scrollProgress clamps above 1" <| \() ->
+            Expect.equal (ScrollProgress 1) (Scroll.scrollProgress 1.5)
+        ]
+
+
+scrollTargetTests : Test
+scrollTargetTests =
+    describe "ScrollTarget"
+        [ test "pageScrollTarget" <| \() ->
+            Expect.equal PageScroll Scroll.pageScrollTarget
+        , test "elementScrollTarget" <| \() ->
+            Expect.equal (ElementScroll "my-div") (Scroll.elementScrollTarget "my-div")
+        ]
+
+
+mapProgressTests : Test
+mapProgressTests =
+    describe "mapProgress"
+        [ test "mapProgress identity" <| \() ->
+            Expect.within (Absolute 0.001) 0.5 (Scroll.mapProgress identity (Scroll.scrollProgress 0.5))
+        , test "mapProgress multiply" <| \() ->
+            Expect.within (Absolute 0.001) 1.5 (Scroll.mapProgress (\p -> p * 3) (Scroll.scrollProgress 0.5))
+        , test "mapProgress at 0" <| \() ->
+            Expect.within (Absolute 0.001) 0 (Scroll.mapProgress identity (Scroll.scrollProgress 0))
+        , test "mapProgress at 1" <| \() ->
+            Expect.within (Absolute 0.001) 1 (Scroll.mapProgress identity (Scroll.scrollProgress 1))
+        , test "mapProgress with invert" <| \() ->
+            Expect.within (Absolute 0.001) 0.3 (Scroll.mapProgress (\p -> 1 - p) (Scroll.scrollProgress 0.7))
+        ]

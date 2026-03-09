@@ -1,0 +1,68 @@
+module Test.Transition exposing (main, tests)
+
+import Animation.Transition as Transition exposing (Presence(..), TransitionConfig, ViewTransitionConfig)
+import Animation.Easing as Easing
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Transition"
+        [ trackTests
+        , configTests
+        , viewTransitionTests
+        ]
+
+
+trackTests : Test
+trackTests =
+    describe "track"
+        [ test "visible and Present stays Present" <| \() ->
+            Expect.equal Present (Transition.track True Present)
+        , test "not visible and Present goes to Exiting" <| \() ->
+            Expect.equal Exiting (Transition.track False Present)
+        , test "visible and Exiting goes to Entering" <| \() ->
+            Expect.equal Entering (Transition.track True Exiting)
+        , test "not visible and Exiting stays Exiting" <| \() ->
+            Expect.equal Exiting (Transition.track False Exiting)
+        , test "visible and Entering goes to Present" <| \() ->
+            Expect.equal Present (Transition.track True Entering)
+        , test "not visible and Entering goes to Exiting" <| \() ->
+            Expect.equal Exiting (Transition.track False Entering)
+        ]
+
+
+configTests : Test
+configTests =
+    describe "transitionConfig"
+        [ test "creates config" <| \() ->
+            let
+                cfg = Transition.transitionConfig
+                    { enterDuration = 200
+                    , exitDuration = 150
+                    }
+            in
+            -- Config is opaque, just verify it creates without error
+            Expect.pass
+        ]
+
+
+viewTransitionTests : Test
+viewTransitionTests =
+    describe "viewTransition"
+        [ test "creates config" <| \() ->
+            let
+                cfg = Transition.viewTransition
+                    { name = "page"
+                    , duration = 300
+                    , easing = Easing.easeInOut
+                    }
+            in
+            Expect.pass
+        ]

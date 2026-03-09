@@ -1,0 +1,568 @@
+module Animation.Property exposing
+    ( Property(..), Color(..)
+    , opacity, translateX, translateY, translateZ
+    , scaleXY, scaleAxis, rotate, rotateX, rotateY, rotateZ
+    , skewX, skewY
+    , width, height, padding, margin, borderRadius, fontSize
+    , backgroundColor, borderColor, color
+    , rgba, rgb, hex
+    , custom
+    , interpolate
+    , toCssString
+    )
+
+{-| Animatable CSS property types shared between stateless and stateful layers.
+Provides a type-safe representation of CSS properties that can be interpolated.
+
+# Properties
+
+## Transform
+@docs opacity, translateX, translateY, translateZ
+@docs scaleXY, scaleAxis, rotate, rotateX, rotateY, rotateZ
+@docs skewX, skewY
+
+## Layout
+@docs width, height, padding, margin, borderRadius, fontSize
+
+## Color
+@docs backgroundColor, borderColor, color
+@docs rgba, rgb, hex
+
+## Custom
+@docs custom
+
+# Interpolation
+@docs interpolate
+
+# CSS Output
+@docs toCssString
+
+# Types
+@docs Property, Color
+-}
+
+
+{-| An animatable CSS property with a typed value.
+Used by both stateless keyframes and stateful timelines.
+-}
+type Property
+    = Opacity Float
+    | TranslateX Float
+    | TranslateY Float
+    | TranslateZ Float
+    | ScaleX Float
+    | ScaleY Float
+    | Rotate Float
+    | RotateX Float
+    | RotateY Float
+    | RotateZ Float
+    | SkewX Float
+    | SkewY Float
+    | Width Float
+    | Height Float
+    | BackgroundColor Color
+    | BorderColor Color
+    | Color Color
+    | BorderRadius Float
+    | Padding Float
+    | Margin Float
+    | FontSize Float
+    | Custom String String
+
+
+{-| An RGB+Alpha color for animation interpolation.
+Components are floats in the range 0.0 to 255.0 for RGB
+and 0.0 to 1.0 for alpha.
+-}
+type Color
+    = Rgba Float Float Float Float
+
+
+{-| Set the opacity. Range: 0.0 (transparent) to 1.0 (opaque). -}
+opacity : Float -> Property
+opacity =
+    Opacity
+
+
+{-| Translate along the X axis by a number of pixels. -}
+translateX : Float -> Property
+translateX =
+    TranslateX
+
+
+{-| Translate along the Y axis by a number of pixels. -}
+translateY : Float -> Property
+translateY =
+    TranslateY
+
+
+{-| Translate along the Z axis by a number of pixels. -}
+translateZ : Float -> Property
+translateZ =
+    TranslateZ
+
+
+{-| Scale uniformly on both X and Y axes. 1.0 is original size. -}
+scaleXY : Float -> Property
+scaleXY s =
+    ScaleX s
+
+
+{-| Scale independently on X and Y axes. 1.0 is original size on each axis. -}
+scaleAxis : Float -> Float -> Property
+scaleAxis sx sy =
+    ScaleY sy
+
+
+{-| Rotate by a number of degrees. -}
+rotate : Float -> Property
+rotate =
+    Rotate
+
+
+{-| Rotate around the X axis by a number of degrees. -}
+rotateX : Float -> Property
+rotateX =
+    RotateX
+
+
+{-| Rotate around the Y axis by a number of degrees. -}
+rotateY : Float -> Property
+rotateY =
+    RotateY
+
+
+{-| Rotate around the Z axis by a number of degrees. -}
+rotateZ : Float -> Property
+rotateZ =
+    RotateZ
+
+
+{-| Skew along the X axis by a number of degrees. -}
+skewX : Float -> Property
+skewX =
+    SkewX
+
+
+{-| Skew along the Y axis by a number of degrees. -}
+skewY : Float -> Property
+skewY =
+    SkewY
+
+
+{-| Set the width in pixels. -}
+width : Float -> Property
+width =
+    Width
+
+
+{-| Set the height in pixels. -}
+height : Float -> Property
+height =
+    Height
+
+
+{-| Set the padding in pixels. -}
+padding : Float -> Property
+padding =
+    Padding
+
+
+{-| Set the margin in pixels. -}
+margin : Float -> Property
+margin =
+    Margin
+
+
+{-| Set the border-radius in pixels. -}
+borderRadius : Float -> Property
+borderRadius =
+    BorderRadius
+
+
+{-| Set the font-size in pixels. -}
+fontSize : Float -> Property
+fontSize =
+    FontSize
+
+
+{-| Set the background-color. -}
+backgroundColor : Color -> Property
+backgroundColor =
+    BackgroundColor
+
+
+{-| Set the border-color. -}
+borderColor : Color -> Property
+borderColor =
+    BorderColor
+
+
+{-| Set the text color. -}
+color : Color -> Property
+color =
+    Color
+
+
+{-| Create an RGBA color from red, green, blue (0-255) and alpha (0-1). -}
+rgba : Float -> Float -> Float -> Float -> Color
+rgba =
+    Rgba
+
+
+{-| Create an opaque RGB color from red, green, blue (0-255). -}
+rgb : Float -> Float -> Float -> Color
+rgb r g b =
+    Rgba r g b 1.0
+
+
+{-| Parse a hex color string like "#ff0000" or "#f00" into a Color.
+Returns Nothing if the string is not a valid hex color.
+-}
+hex : String -> Maybe Color
+hex str =
+    let
+        cleaned =
+            if String.startsWith "#" str then
+                String.dropLeft 1 str
+            else
+                str
+    in
+    if String.length cleaned == 6 then
+        parseHex6 cleaned
+    else if String.length cleaned == 3 then
+        parseHex3 cleaned
+    else
+        Nothing
+
+
+parseHex6 : String -> Maybe Color
+parseHex6 s =
+    Maybe.map3
+        (\r g b -> Rgba (toFloat r) (toFloat g) (toFloat b) 1.0)
+        (hexPairToInt (String.slice 0 2 s))
+        (hexPairToInt (String.slice 2 4 s))
+        (hexPairToInt (String.slice 4 6 s))
+
+
+parseHex3 : String -> Maybe Color
+parseHex3 s =
+    let
+        expand c =
+            String.fromChar c ++ String.fromChar c
+    in
+    case String.toList s of
+        [ r, g, b ] ->
+            parseHex6 (expand r ++ expand g ++ expand b)
+
+        _ ->
+            Nothing
+
+
+hexPairToInt : String -> Maybe Int
+hexPairToInt s =
+    case String.toList (String.toLower s) of
+        [ h, l ] ->
+            Maybe.map2 (\hi lo -> hi * 16 + lo) (hexCharToInt h) (hexCharToInt l)
+
+        _ ->
+            Nothing
+
+
+hexCharToInt : Char -> Maybe Int
+hexCharToInt c =
+    if Char.isDigit c then
+        Just (Char.toCode c - Char.toCode '0')
+    else if c >= 'a' && c <= 'f' then
+        Just (Char.toCode c - Char.toCode 'a' + 10)
+    else
+        Nothing
+
+
+{-| A custom CSS property with a property name and value string.
+This is an escape hatch for properties not covered by the typed variants.
+-}
+custom : String -> String -> Property
+custom =
+    Custom
+
+
+{-| Interpolate between two property values at a given progress (0.0 to 1.0).
+Returns Nothing if the properties are incompatible (different types).
+-}
+interpolate : Float -> Property -> Property -> Maybe Property
+interpolate t propA propB =
+    interpolateHelp t propA propB
+
+
+interpolateHelp : Float -> Property -> Property -> Maybe Property
+interpolateHelp t propA propB =
+    case propA of
+        Opacity a ->
+            matchFloat t Opacity a propB
+
+        TranslateX a ->
+            matchFloat t TranslateX a propB
+
+        TranslateY a ->
+            matchFloat t TranslateY a propB
+
+        TranslateZ a ->
+            matchFloat t TranslateZ a propB
+
+        ScaleX a ->
+            matchFloat t ScaleX a propB
+
+        ScaleY a ->
+            matchFloat t ScaleY a propB
+
+        Rotate a ->
+            matchFloat t Rotate a propB
+
+        RotateX a ->
+            matchFloat t RotateX a propB
+
+        RotateY a ->
+            matchFloat t RotateY a propB
+
+        RotateZ a ->
+            matchFloat t RotateZ a propB
+
+        SkewX a ->
+            matchFloat t SkewX a propB
+
+        SkewY a ->
+            matchFloat t SkewY a propB
+
+        Width a ->
+            matchFloat t Width a propB
+
+        Height a ->
+            matchFloat t Height a propB
+
+        BackgroundColor a ->
+            matchColor t BackgroundColor a propB
+
+        BorderColor a ->
+            matchColor t BorderColor a propB
+
+        Color a ->
+            matchColor t Color a propB
+
+        BorderRadius a ->
+            matchFloat t BorderRadius a propB
+
+        Padding a ->
+            matchFloat t Padding a propB
+
+        Margin a ->
+            matchFloat t Margin a propB
+
+        FontSize a ->
+            matchFloat t FontSize a propB
+
+        Custom _ _ ->
+            Nothing
+
+
+{-| Try to extract a Float from propB when propA is a Float-typed property.
+Uses tag matching to check compatibility.
+-}
+matchFloat : Float -> (Float -> Property) -> Float -> Property -> Maybe Property
+matchFloat t constructor a propB =
+    let
+        tagA =
+            propertyTag (constructor 0)
+    in
+    if propertyTag propB == tagA then
+        Maybe.map (\b -> constructor (lerp t a b)) (getFloatValue propB)
+    else
+        Nothing
+
+
+{-| Try to match a color property and interpolate. -}
+matchColor : Float -> (Color -> Property) -> Color -> Property -> Maybe Property
+matchColor t constructor a propB =
+    let
+        dummyColor =
+            Rgba 0 0 0 0
+
+        tagA =
+            propertyTag (constructor dummyColor)
+    in
+    if propertyTag propB == tagA then
+        Maybe.map (\b -> constructor (interpolateColor t a b)) (getColorValue propB)
+    else
+        Nothing
+
+
+{-| Return a unique integer tag for each property constructor.
+Used for matching without tuple case expressions.
+-}
+propertyTag : Property -> Int
+propertyTag prop =
+    case prop of
+        Opacity _ -> 0
+        TranslateX _ -> 1
+        TranslateY _ -> 2
+        TranslateZ _ -> 3
+        ScaleX _ -> 4
+        ScaleY _ -> 5
+        Rotate _ -> 6
+        RotateX _ -> 7
+        RotateY _ -> 8
+        RotateZ _ -> 9
+        SkewX _ -> 10
+        SkewY _ -> 11
+        Width _ -> 12
+        Height _ -> 13
+        BackgroundColor _ -> 14
+        BorderColor _ -> 15
+        Color _ -> 16
+        BorderRadius _ -> 17
+        Padding _ -> 18
+        Margin _ -> 19
+        FontSize _ -> 20
+        Custom _ _ -> 21
+
+
+{-| Extract the Float value from a numeric property. -}
+getFloatValue : Property -> Maybe Float
+getFloatValue prop =
+    case prop of
+        Opacity v -> Just v
+        TranslateX v -> Just v
+        TranslateY v -> Just v
+        TranslateZ v -> Just v
+        ScaleX v -> Just v
+        ScaleY v -> Just v
+        Rotate v -> Just v
+        RotateX v -> Just v
+        RotateY v -> Just v
+        RotateZ v -> Just v
+        SkewX v -> Just v
+        SkewY v -> Just v
+        Width v -> Just v
+        Height v -> Just v
+        BorderRadius v -> Just v
+        Padding v -> Just v
+        Margin v -> Just v
+        FontSize v -> Just v
+        _ -> Nothing
+
+
+{-| Extract the Color value from a color property. -}
+getColorValue : Property -> Maybe Color
+getColorValue prop =
+    case prop of
+        BackgroundColor c -> Just c
+        BorderColor c -> Just c
+        Color c -> Just c
+        _ -> Nothing
+
+
+{-| Linear interpolation between two floats. -}
+lerp : Float -> Float -> Float -> Float
+lerp t a b =
+    a + (b - a) * t
+
+
+{-| Interpolate between two colors component-wise. -}
+interpolateColor : Float -> Color -> Color -> Color
+interpolateColor t (Rgba r1 g1 b1 a1) (Rgba r2 g2 b2 a2) =
+    Rgba (lerp t r1 r2) (lerp t g1 g2) (lerp t b1 b2) (lerp t a1 a2)
+
+
+{-| Convert a property to its CSS string representation.
+Returns a tuple of (property-name, value-string).
+-}
+toCssString : Property -> ( String, String )
+toCssString prop =
+    case prop of
+        Opacity v ->
+            ( "opacity", String.fromFloat v )
+
+        TranslateX v ->
+            ( "transform", "translateX(" ++ String.fromFloat v ++ "px)" )
+
+        TranslateY v ->
+            ( "transform", "translateY(" ++ String.fromFloat v ++ "px)" )
+
+        TranslateZ v ->
+            ( "transform", "translateZ(" ++ String.fromFloat v ++ "px)" )
+
+        ScaleX v ->
+            ( "transform", "scaleX(" ++ String.fromFloat v ++ ")" )
+
+        ScaleY v ->
+            ( "transform", "scaleY(" ++ String.fromFloat v ++ ")" )
+
+        Rotate v ->
+            ( "transform", "rotate(" ++ String.fromFloat v ++ "deg)" )
+
+        RotateX v ->
+            ( "transform", "rotateX(" ++ String.fromFloat v ++ "deg)" )
+
+        RotateY v ->
+            ( "transform", "rotateY(" ++ String.fromFloat v ++ "deg)" )
+
+        RotateZ v ->
+            ( "transform", "rotateZ(" ++ String.fromFloat v ++ "deg)" )
+
+        SkewX v ->
+            ( "transform", "skewX(" ++ String.fromFloat v ++ "deg)" )
+
+        SkewY v ->
+            ( "transform", "skewY(" ++ String.fromFloat v ++ "deg)" )
+
+        Width v ->
+            ( "width", String.fromFloat v ++ "px" )
+
+        Height v ->
+            ( "height", String.fromFloat v ++ "px" )
+
+        BackgroundColor c ->
+            ( "background-color", colorToCssString c )
+
+        BorderColor c ->
+            ( "border-color", colorToCssString c )
+
+        Color c ->
+            ( "color", colorToCssString c )
+
+        BorderRadius v ->
+            ( "border-radius", String.fromFloat v ++ "px" )
+
+        Padding v ->
+            ( "padding", String.fromFloat v ++ "px" )
+
+        Margin v ->
+            ( "margin", String.fromFloat v ++ "px" )
+
+        FontSize v ->
+            ( "font-size", String.fromFloat v ++ "px" )
+
+        Custom name value ->
+            ( name, value )
+
+
+{-| Convert a Color to a CSS rgba() string. -}
+colorToCssString : Color -> String
+colorToCssString (Rgba r g b a) =
+    "rgba("
+        ++ String.fromFloat (clampFloat 0 255 r)
+        ++ ", "
+        ++ String.fromFloat (clampFloat 0 255 g)
+        ++ ", "
+        ++ String.fromFloat (clampFloat 0 255 b)
+        ++ ", "
+        ++ String.fromFloat (clampFloat 0 1 a)
+        ++ ")"
+
+
+{-| Clamp a float between a minimum and maximum value. -}
+clampFloat : Float -> Float -> Float -> Float
+clampFloat lo hi v =
+    if v < lo then lo
+    else if v > hi then hi
+    else v

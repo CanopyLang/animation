@@ -1,0 +1,276 @@
+module Test.Animation exposing (main, tests)
+
+import Animation exposing
+    ( Animation, Keyframe, Iterations(..), Direction(..)
+    , FillMode(..), ReducedMotionStrategy(..)
+    )
+import Animation.Easing as Easing
+import Animation.Property as Property exposing (Property(..))
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation"
+        [ keyframeTests
+        , namedAnimationTests
+        , configurationTests
+        , cssTests
+        , hashTests
+        ]
+
+
+keyframeTests : Test
+keyframeTests =
+    describe "keyframe creation"
+        [ test "keyframes creates Animation" <| \() ->
+            let
+                anim = Animation.keyframes
+                    [ Animation.keyframe 0 [ Property.opacity 0 ]
+                    , Animation.keyframe 100 [ Property.opacity 1 ]
+                    ]
+                css = Animation.toCss anim
+            in
+            Expect.notEqual "" css.keyframesCss
+        , test "fromTo creates two-keyframe animation" <| \() ->
+            let
+                anim = Animation.fromTo
+                    [ Property.opacity 0 ]
+                    [ Property.opacity 1 ]
+                css = Animation.toCss anim
+            in
+            expectContains "0%" css.keyframesCss
+        , test "fromTo keyframes contain 100%" <| \() ->
+            let
+                anim = Animation.fromTo
+                    [ Property.opacity 0 ]
+                    [ Property.opacity 1 ]
+                css = Animation.toCss anim
+            in
+            expectContains "100%" css.keyframesCss
+        ]
+
+
+namedAnimationTests : Test
+namedAnimationTests =
+    describe "named animations"
+        [ test "fadeIn generates CSS" <| \() ->
+            let css = Animation.toCss Animation.fadeIn in
+            expectContains "opacity" css.keyframesCss
+        , test "fadeOut generates CSS" <| \() ->
+            let css = Animation.toCss Animation.fadeOut in
+            expectContains "opacity" css.keyframesCss
+        , test "slideInLeft generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideInLeft 100) in
+            expectContains "translateX" css.keyframesCss
+        , test "slideInRight generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideInRight 100) in
+            expectContains "translateX" css.keyframesCss
+        , test "slideInTop generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideInTop 100) in
+            expectContains "translateY" css.keyframesCss
+        , test "slideInBottom generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideInBottom 100) in
+            expectContains "translateY" css.keyframesCss
+        , test "slideOutLeft generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideOutLeft 100) in
+            expectContains "translateX" css.keyframesCss
+        , test "slideOutRight generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideOutRight 100) in
+            expectContains "translateX" css.keyframesCss
+        , test "slideOutTop generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideOutTop 100) in
+            expectContains "translateY" css.keyframesCss
+        , test "slideOutBottom generates CSS" <| \() ->
+            let css = Animation.toCss (Animation.slideOutBottom 100) in
+            expectContains "translateY" css.keyframesCss
+        , test "zoomIn generates CSS" <| \() ->
+            let css = Animation.toCss Animation.zoomIn in
+            expectContains "scale" css.keyframesCss
+        , test "zoomOut generates CSS" <| \() ->
+            let css = Animation.toCss Animation.zoomOut in
+            expectContains "scale" css.keyframesCss
+        , test "bounce generates CSS" <| \() ->
+            let css = Animation.toCss Animation.bounce in
+            expectContains "translateY" css.keyframesCss
+        , test "pulse generates CSS" <| \() ->
+            let css = Animation.toCss Animation.pulse in
+            expectContains "scale" css.keyframesCss
+        , test "spin generates CSS" <| \() ->
+            let css = Animation.toCss Animation.spin in
+            expectContains "rotate" css.keyframesCss
+        , test "shake generates CSS" <| \() ->
+            let css = Animation.toCss Animation.shake in
+            expectContains "translateX" css.keyframesCss
+        ]
+
+
+configurationTests : Test
+configurationTests =
+    describe "configuration"
+        [ test "duration sets ms" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.duration 500
+                css = Animation.toCss anim
+            in
+            expectContains "500" css.animationCss
+        , test "delay sets ms" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.delay 200
+                css = Animation.toCss anim
+            in
+            expectContains "200" css.animationCss
+        , test "withEasing sets easing" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.withEasing Easing.easeOut
+                css = Animation.toCss anim
+            in
+            expectContains "ease-out" css.animationCss
+        , test "iterations Infinite" <| \() ->
+            let
+                anim = Animation.spin |> Animation.iterations Infinite
+                css = Animation.toCss anim
+            in
+            expectContains "infinite" css.animationCss
+        , test "iterations Count 3" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.iterations (Count 3)
+                css = Animation.toCss anim
+            in
+            expectContains "3" css.animationCss
+        , test "direction Reverse" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.direction Reverse
+                css = Animation.toCss anim
+            in
+            expectContains "reverse" css.animationCss
+        , test "direction Alternate" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.direction Alternate
+                css = Animation.toCss anim
+            in
+            expectContains "alternate" css.animationCss
+        , test "direction AlternateReverse" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.direction AlternateReverse
+                css = Animation.toCss anim
+            in
+            expectContains "alternate-reverse" css.animationCss
+        , test "fillMode Forwards" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.fillMode Forwards
+                css = Animation.toCss anim
+            in
+            expectContains "forwards" css.animationCss
+        , test "fillMode Backwards" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.fillMode Backwards
+                css = Animation.toCss anim
+            in
+            expectContains "backwards" css.animationCss
+        , test "fillMode Both" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.fillMode Both
+                css = Animation.toCss anim
+            in
+            expectContains "both" css.animationCss
+        , test "fillMode NoFill" <| \() ->
+            let
+                anim = Animation.fadeIn |> Animation.fillMode NoFill
+                css = Animation.toCss anim
+            in
+            expectContains "none" css.animationCss
+        , test "reducedMotion ReduceToInstant" <| \() ->
+            let
+                anim = Animation.spin |> Animation.reducedMotion ReduceToInstant
+                css = Animation.toCss anim
+            in
+            expectContains "prefers-reduced-motion" css.keyframesCss
+        , test "reducedMotion ReduceToFade" <| \() ->
+            let
+                anim = Animation.spin |> Animation.reducedMotion ReduceToFade
+                css = Animation.toCss anim
+            in
+            expectContains "prefers-reduced-motion" css.keyframesCss
+        , test "reducedMotion ReduceToCrossfade" <| \() ->
+            let
+                anim = Animation.spin |> Animation.reducedMotion ReduceToCrossfade
+                css = Animation.toCss anim
+            in
+            expectContains "prefers-reduced-motion" css.keyframesCss
+        , test "reducedMotion NoReduction" <| \() ->
+            let
+                anim = Animation.spin |> Animation.reducedMotion NoReduction
+                css = Animation.toCss anim
+            in
+            Expect.equal False (String.contains "prefers-reduced-motion" css.keyframesCss)
+        ]
+
+
+cssTests : Test
+cssTests =
+    describe "CSS generation"
+        [ test "keyframesCss starts with @keyframes" <| \() ->
+            let css = Animation.toCss Animation.fadeIn in
+            expectContains "@keyframes" css.keyframesCss
+        , test "animationCss contains animation name" <| \() ->
+            let css = Animation.toCss Animation.fadeIn in
+            expectContains "canopy-anim-" css.animationCss
+        , test "keyframesCss contains animation name" <| \() ->
+            let
+                anim = Animation.fadeIn
+                name = Animation.toAnimationName anim
+                css = Animation.toCss anim
+            in
+            expectContains name css.keyframesCss
+        , test "animationCss contains duration in ms" <| \() ->
+            let css = Animation.toCss Animation.fadeIn in
+            expectContains "ms" css.animationCss
+        , test "transform properties are combined" <| \() ->
+            let
+                anim = Animation.fromTo
+                    [ Property.translateX 0, Property.translateY 20 ]
+                    [ Property.translateX 0, Property.translateY 0 ]
+                css = Animation.toCss anim
+            in
+            expectContains "transform:" css.keyframesCss
+        ]
+
+
+hashTests : Test
+hashTests =
+    describe "hashing"
+        [ test "animation name starts with canopy-anim-" <| \() ->
+            let name = Animation.toAnimationName Animation.fadeIn in
+            Expect.equal True (String.startsWith "canopy-anim-" name)
+        , test "same animation produces same hash" <| \() ->
+            let
+                name1 = Animation.toAnimationName Animation.fadeIn
+                name2 = Animation.toAnimationName Animation.fadeIn
+            in
+            Expect.equal name1 name2
+        , test "different animations produce different hashes" <| \() ->
+            let
+                name1 = Animation.toAnimationName Animation.fadeIn
+                name2 = Animation.toAnimationName Animation.fadeOut
+            in
+            Expect.notEqual name1 name2
+        , test "hash is non-empty" <| \() ->
+            let name = Animation.toAnimationName Animation.fadeIn in
+            Expect.greaterThan (String.length "canopy-anim-") (String.length name)
+        ]
+
+
+{-| Helper: assert that a string contains a substring. -}
+expectContains : String -> String -> Expect.Expectation
+expectContains needle haystack =
+    if String.contains needle haystack then
+        Expect.pass
+    else
+        Expect.fail ("Expected \"" ++ haystack ++ "\" to contain \"" ++ needle ++ "\"")

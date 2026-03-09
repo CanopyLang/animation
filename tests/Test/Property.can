@@ -1,0 +1,365 @@
+module Test.Property exposing (main, tests)
+
+import Animation.Property as Property exposing (Property(..), Color(..))
+import Test exposing (..)
+import Expect exposing (FloatingPointTolerance(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Animation.Property"
+        [ constructorTests
+        , interpolationTests
+        , colorTests
+        , cssStringTests
+        , hexParsingTests
+        , clampTests
+        , mismatchTests
+        ]
+
+
+constructorTests : Test
+constructorTests =
+    describe "Constructors"
+        [ test "opacity creates Opacity" <| \() ->
+            expectProperty (Property.opacity 0.5) (Opacity 0.5)
+        , test "translateX creates TranslateX" <| \() ->
+            expectProperty (Property.translateX 10) (TranslateX 10)
+        , test "translateY creates TranslateY" <| \() ->
+            expectProperty (Property.translateY 20) (TranslateY 20)
+        , test "translateZ creates TranslateZ" <| \() ->
+            expectProperty (Property.translateZ 30) (TranslateZ 30)
+        , test "scaleXY creates ScaleX" <| \() ->
+            expectProperty (Property.scaleXY 2) (ScaleX 2)
+        , test "rotate creates Rotate" <| \() ->
+            expectProperty (Property.rotate 45) (Rotate 45)
+        , test "rotateX creates RotateX" <| \() ->
+            expectProperty (Property.rotateX 90) (RotateX 90)
+        , test "rotateY creates RotateY" <| \() ->
+            expectProperty (Property.rotateY 180) (RotateY 180)
+        , test "rotateZ creates RotateZ" <| \() ->
+            expectProperty (Property.rotateZ 270) (RotateZ 270)
+        , test "skewX creates SkewX" <| \() ->
+            expectProperty (Property.skewX 15) (SkewX 15)
+        , test "skewY creates SkewY" <| \() ->
+            expectProperty (Property.skewY 25) (SkewY 25)
+        , test "width creates Width" <| \() ->
+            expectProperty (Property.width 100) (Width 100)
+        , test "height creates Height" <| \() ->
+            expectProperty (Property.height 200) (Height 200)
+        , test "padding creates Padding" <| \() ->
+            expectProperty (Property.padding 10) (Padding 10)
+        , test "margin creates Margin" <| \() ->
+            expectProperty (Property.margin 20) (Margin 20)
+        , test "borderRadius creates BorderRadius" <| \() ->
+            expectProperty (Property.borderRadius 5) (BorderRadius 5)
+        , test "fontSize creates FontSize" <| \() ->
+            expectProperty (Property.fontSize 16) (FontSize 16)
+        , test "custom creates Custom" <| \() ->
+            expectProperty (Property.custom "z-index" "5") (Custom "z-index" "5")
+        ]
+
+
+interpolationTests : Test
+interpolationTests =
+    describe "Interpolation"
+        [ test "interpolate opacity at 0" <| \() ->
+            Expect.equal (Just (Opacity 0)) (Property.interpolate 0 (Opacity 0) (Opacity 1))
+        , test "interpolate opacity at 1" <| \() ->
+            Expect.equal (Just (Opacity 1)) (Property.interpolate 1 (Opacity 0) (Opacity 1))
+        , test "interpolate opacity at 0.5" <| \() ->
+            Expect.equal (Just (Opacity 0.5)) (Property.interpolate 0.5 (Opacity 0) (Opacity 1))
+        , test "interpolate translateX" <| \() ->
+            Expect.equal (Just (TranslateX 50)) (Property.interpolate 0.5 (TranslateX 0) (TranslateX 100))
+        , test "interpolate translateY" <| \() ->
+            Expect.equal (Just (TranslateY 25)) (Property.interpolate 0.25 (TranslateY 0) (TranslateY 100))
+        , test "interpolate rotate" <| \() ->
+            Expect.equal (Just (Rotate 45)) (Property.interpolate 0.5 (Rotate 0) (Rotate 90))
+        , test "interpolate width" <| \() ->
+            Expect.equal (Just (Width 150)) (Property.interpolate 0.5 (Width 100) (Width 200))
+        , test "interpolate height" <| \() ->
+            Expect.equal (Just (Height 75)) (Property.interpolate 0.75 (Height 0) (Height 100))
+        , test "interpolate borderRadius" <| \() ->
+            Expect.equal (Just (BorderRadius 5)) (Property.interpolate 0.5 (BorderRadius 0) (BorderRadius 10))
+        , test "interpolate padding" <| \() ->
+            Expect.equal (Just (Padding 15)) (Property.interpolate 0.5 (Padding 10) (Padding 20))
+        , test "interpolate margin" <| \() ->
+            Expect.equal (Just (Margin 30)) (Property.interpolate 0.5 (Margin 20) (Margin 40))
+        , test "interpolate fontSize" <| \() ->
+            Expect.equal (Just (FontSize 14)) (Property.interpolate 0.5 (FontSize 12) (FontSize 16))
+        , test "interpolate mismatched types returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.interpolate 0.5 (Opacity 0) (TranslateX 100))
+        , test "interpolate Custom returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.interpolate 0.5 (Custom "a" "b") (Custom "c" "d"))
+        , test "interpolate color" <| \() ->
+            let
+                result = Property.interpolate 0.5
+                    (BackgroundColor (Rgba 0 0 0 1))
+                    (BackgroundColor (Rgba 255 255 255 1))
+            in
+            case result of
+                Just (BackgroundColor (Rgba r g b a)) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.5) 127.5 r
+                        , \() -> Expect.within (Absolute 0.5) 127.5 g
+                        , \() -> Expect.within (Absolute 0.5) 127.5 b
+                        , \() -> Expect.within (Absolute 0.01) 1 a
+                        ]
+                        ()
+
+                _ ->
+                    Expect.fail "Expected BackgroundColor with interpolated values"
+        , test "interpolate scaleX" <| \() ->
+            Expect.equal (Just (ScaleX 1.5)) (Property.interpolate 0.5 (ScaleX 1) (ScaleX 2))
+        , test "interpolate scaleY" <| \() ->
+            Expect.equal (Just (ScaleY 1.5)) (Property.interpolate 0.5 (ScaleY 1) (ScaleY 2))
+        , test "interpolate skewX" <| \() ->
+            Expect.equal (Just (SkewX 7.5)) (Property.interpolate 0.5 (SkewX 0) (SkewX 15))
+        , test "interpolate skewY" <| \() ->
+            Expect.equal (Just (SkewY 12.5)) (Property.interpolate 0.5 (SkewY 0) (SkewY 25))
+        , test "interpolate translateZ" <| \() ->
+            Expect.equal (Just (TranslateZ 50)) (Property.interpolate 0.5 (TranslateZ 0) (TranslateZ 100))
+        , test "interpolate rotateX" <| \() ->
+            Expect.equal (Just (RotateX 45)) (Property.interpolate 0.5 (RotateX 0) (RotateX 90))
+        , test "interpolate rotateY" <| \() ->
+            Expect.equal (Just (RotateY 90)) (Property.interpolate 0.5 (RotateY 0) (RotateY 180))
+        , test "interpolate rotateZ" <| \() ->
+            Expect.equal (Just (RotateZ 135)) (Property.interpolate 0.5 (RotateZ 0) (RotateZ 270))
+        , test "interpolate color properties" <| \() ->
+            case Property.interpolate 0.5 (Color (Rgba 0 0 0 1)) (Color (Rgba 100 100 100 1)) of
+                Just (Color (Rgba r _ _ _)) ->
+                    Expect.within (Absolute 0.01) 50 r
+
+                _ ->
+                    Expect.fail "Expected Color"
+        , test "interpolate borderColor" <| \() ->
+            case Property.interpolate 0.5 (BorderColor (Rgba 0 0 0 0)) (BorderColor (Rgba 0 0 0 1)) of
+                Just (BorderColor (Rgba _ _ _ a)) ->
+                    Expect.within (Absolute 0.01) 0.5 a
+
+                _ ->
+                    Expect.fail "Expected BorderColor"
+        ]
+
+
+colorTests : Test
+colorTests =
+    describe "Color"
+        [ test "rgba creates color" <| \() ->
+            let
+                c = Property.rgba 255 128 0 0.5
+            in
+            case c of
+                Rgba r g b a ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 255 r
+                        , \() -> Expect.within (Absolute 0.01) 128 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        , \() -> Expect.within (Absolute 0.01) 0.5 a
+                        ]
+                        ()
+        , test "rgb creates opaque color" <| \() ->
+            let
+                c = Property.rgb 100 200 50
+            in
+            case c of
+                Rgba _ _ _ a ->
+                    Expect.within (Absolute 0.01) 1.0 a
+        , test "backgroundColor creates BackgroundColor" <| \() ->
+            let
+                c = Property.rgba 255 0 0 1
+            in
+            case Property.backgroundColor c of
+                BackgroundColor _ ->
+                    Expect.pass
+
+                _ ->
+                    Expect.fail "Expected BackgroundColor"
+        , test "borderColor creates BorderColor" <| \() ->
+            case Property.borderColor (Property.rgb 0 0 0) of
+                BorderColor _ ->
+                    Expect.pass
+
+                _ ->
+                    Expect.fail "Expected BorderColor"
+        , test "color creates Color" <| \() ->
+            case Property.color (Property.rgb 0 0 0) of
+                Color _ ->
+                    Expect.pass
+
+                _ ->
+                    Expect.fail "Expected Color"
+        ]
+
+
+cssStringTests : Test
+cssStringTests =
+    describe "CSS String Generation"
+        [ test "opacity to CSS" <| \() ->
+            Expect.equal ( "opacity", "0.5" ) (Property.toCssString (Opacity 0.5))
+        , test "translateX to CSS" <| \() ->
+            Expect.equal ( "transform", "translateX(10px)" ) (Property.toCssString (TranslateX 10))
+        , test "translateY to CSS" <| \() ->
+            Expect.equal ( "transform", "translateY(20px)" ) (Property.toCssString (TranslateY 20))
+        , test "translateZ to CSS" <| \() ->
+            Expect.equal ( "transform", "translateZ(30px)" ) (Property.toCssString (TranslateZ 30))
+        , test "scaleX to CSS" <| \() ->
+            Expect.equal ( "transform", "scaleX(2)" ) (Property.toCssString (ScaleX 2))
+        , test "scaleY to CSS" <| \() ->
+            Expect.equal ( "transform", "scaleY(1.5)" ) (Property.toCssString (ScaleY 1.5))
+        , test "rotate to CSS" <| \() ->
+            Expect.equal ( "transform", "rotate(45deg)" ) (Property.toCssString (Rotate 45))
+        , test "width to CSS" <| \() ->
+            Expect.equal ( "width", "100px" ) (Property.toCssString (Width 100))
+        , test "height to CSS" <| \() ->
+            Expect.equal ( "height", "200px" ) (Property.toCssString (Height 200))
+        , test "borderRadius to CSS" <| \() ->
+            Expect.equal ( "border-radius", "5px" ) (Property.toCssString (BorderRadius 5))
+        , test "padding to CSS" <| \() ->
+            Expect.equal ( "padding", "10px" ) (Property.toCssString (Padding 10))
+        , test "margin to CSS" <| \() ->
+            Expect.equal ( "margin", "20px" ) (Property.toCssString (Margin 20))
+        , test "fontSize to CSS" <| \() ->
+            Expect.equal ( "font-size", "16px" ) (Property.toCssString (FontSize 16))
+        , test "custom to CSS" <| \() ->
+            Expect.equal ( "z-index", "5" ) (Property.toCssString (Custom "z-index" "5"))
+        , test "rotateX to CSS" <| \() ->
+            Expect.equal ( "transform", "rotateX(90deg)" ) (Property.toCssString (RotateX 90))
+        , test "rotateY to CSS" <| \() ->
+            Expect.equal ( "transform", "rotateY(180deg)" ) (Property.toCssString (RotateY 180))
+        , test "rotateZ to CSS" <| \() ->
+            Expect.equal ( "transform", "rotateZ(270deg)" ) (Property.toCssString (RotateZ 270))
+        , test "skewX to CSS" <| \() ->
+            Expect.equal ( "transform", "skewX(15deg)" ) (Property.toCssString (SkewX 15))
+        , test "skewY to CSS" <| \() ->
+            Expect.equal ( "transform", "skewY(25deg)" ) (Property.toCssString (SkewY 25))
+        ]
+
+
+hexParsingTests : Test
+hexParsingTests =
+    describe "Hex Parsing"
+        [ test "parse 6-digit hex" <| \() ->
+            case Property.hex "#ff0000" of
+                Just (Rgba r g b a) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 255 r
+                        , \() -> Expect.within (Absolute 0.01) 0 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        , \() -> Expect.within (Absolute 0.01) 1 a
+                        ]
+                        ()
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "parse 3-digit hex" <| \() ->
+            case Property.hex "#f00" of
+                Just (Rgba r g b _) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 255 r
+                        , \() -> Expect.within (Absolute 0.01) 0 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        ]
+                        ()
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "parse hex without hash" <| \() ->
+            case Property.hex "00ff00" of
+                Just (Rgba r g b _) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 0 r
+                        , \() -> Expect.within (Absolute 0.01) 255 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        ]
+                        ()
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "parse invalid hex returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.hex "xyz")
+        , test "parse empty string returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.hex "")
+        , test "parse 4-digit string returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.hex "abcd")
+        , test "parse hex with uppercase" <| \() ->
+            case Property.hex "#FF8800" of
+                Just (Rgba r _ _ _) ->
+                    Expect.within (Absolute 0.01) 255 r
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        ]
+
+
+clampTests : Test
+clampTests =
+    describe "Clamping"
+        [ test "backgroundColor CSS clamps r above 255" <| \() ->
+            let
+                ( _, css ) = Property.toCssString (BackgroundColor (Rgba 300 0 0 1))
+            in
+            expectContains "255" css
+        , test "backgroundColor CSS clamps r below 0" <| \() ->
+            let
+                ( _, css ) = Property.toCssString (BackgroundColor (Rgba -10 0 0 1))
+            in
+            expectContains "0" css
+        , test "backgroundColor CSS clamps alpha above 1" <| \() ->
+            let
+                ( _, css ) = Property.toCssString (BackgroundColor (Rgba 0 0 0 2))
+            in
+            expectContains "1" css
+        , test "borderColor CSS output" <| \() ->
+            let
+                ( name, _ ) = Property.toCssString (BorderColor (Rgba 100 100 100 1))
+            in
+            Expect.equal "border-color" name
+        , test "color CSS output" <| \() ->
+            let
+                ( name, _ ) = Property.toCssString (Color (Rgba 100 100 100 1))
+            in
+            Expect.equal "color" name
+        ]
+
+
+mismatchTests : Test
+mismatchTests =
+    describe "Mismatched interpolation"
+        [ test "Opacity vs TranslateY" <| \() ->
+            Expect.equal Nothing (Property.interpolate 0.5 (Opacity 1) (TranslateY 10))
+        , test "Width vs Height" <| \() ->
+            Expect.equal Nothing (Property.interpolate 0.5 (Width 10) (Height 20))
+        , test "ScaleX vs Rotate" <| \() ->
+            Expect.equal Nothing (Property.interpolate 0.5 (ScaleX 1) (Rotate 45))
+        , test "BackgroundColor vs BorderColor" <| \() ->
+            Expect.equal Nothing
+                (Property.interpolate 0.5
+                    (BackgroundColor (Rgba 0 0 0 1))
+                    (BorderColor (Rgba 0 0 0 1))
+                )
+        , test "Color vs BackgroundColor" <| \() ->
+            Expect.equal Nothing
+                (Property.interpolate 0.5
+                    (Color (Rgba 0 0 0 1))
+                    (BackgroundColor (Rgba 0 0 0 1))
+                )
+        ]
+
+
+expectProperty : Property -> Property -> Expect.Expectation
+expectProperty actual expected =
+    Expect.equal (Property.toCssString expected) (Property.toCssString actual)
+
+
+expectContains : String -> String -> Expect.Expectation
+expectContains needle haystack =
+    if String.contains needle haystack then
+        Expect.pass
+    else
+        Expect.fail ("Expected to contain \"" ++ needle ++ "\" but got \"" ++ haystack ++ "\"")

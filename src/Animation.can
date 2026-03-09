@@ -1,0 +1,654 @@
+module Animation exposing
+    ( Animation, Keyframe, Iterations(..), Direction(..)
+    , FillMode(..), ReducedMotionStrategy(..)
+    , keyframes, keyframe, fromTo
+    , fadeIn, fadeOut
+    , slideInLeft, slideInRight, slideInTop, slideInBottom
+    , slideOutLeft, slideOutRight, slideOutTop, slideOutBottom
+    , zoomIn, zoomOut
+    , bounce, pulse, spin, shake
+    , duration, delay, withEasing, iterations, direction
+    , fillMode, reducedMotion
+    , toCss, toAnimationName
+    )
+
+{-| Declarative stateless CSS keyframe animations. Defines keyframe animations
+as pure data and renders them as CSS. No model, update, or subscriptions required.
+
+# Creating Animations
+@docs keyframes, keyframe, fromTo
+
+# Named Animations
+@docs fadeIn, fadeOut
+@docs slideInLeft, slideInRight, slideInTop, slideInBottom
+@docs slideOutLeft, slideOutRight, slideOutTop, slideOutBottom
+@docs zoomIn, zoomOut
+@docs bounce, pulse, spin, shake
+
+# Configuration
+@docs duration, delay, withEasing, iterations, direction
+@docs fillMode, reducedMotion
+
+# Rendering
+@docs toCss, toAnimationName
+
+# Types
+@docs Animation, Keyframe, Iterations, Direction, FillMode, ReducedMotionStrategy
+-}
+
+import Animation.Easing as Easing exposing (Easing)
+import Animation.Property as Property exposing (Property)
+
+
+{-| A stateless CSS keyframe animation definition.
+Contains all information needed to generate a CSS @keyframes rule
+and the corresponding animation property values.
+-}
+type Animation
+    = Animation
+        { kfs : List Keyframe
+        , dur : Float
+        , del : Float
+        , easing : Easing
+        , iters : Iterations
+        , dir : Direction
+        , fill : FillMode
+        , reduced : ReducedMotionStrategy
+        }
+
+
+{-| A single keyframe in an animation sequence.
+The Float is the percentage (0.0 to 100.0) at which this keyframe occurs.
+-}
+type Keyframe
+    = Keyframe Float (List Property)
+
+
+{-| How many times the animation repeats. -}
+type Iterations
+    = Count Int
+    | Infinite
+
+
+{-| The direction of animation playback. -}
+type Direction
+    = Normal
+    | Reverse
+    | Alternate
+    | AlternateReverse
+
+
+{-| What styles apply before/after the animation. -}
+type FillMode
+    = NoFill
+    | Forwards
+    | Backwards
+    | Both
+
+
+{-| Strategy for users who prefer reduced motion.
+Automatically respects the prefers-reduced-motion media query.
+-}
+type ReducedMotionStrategy
+    = ReduceToFade
+    | ReduceToCrossfade
+    | ReduceToInstant
+    | NoReduction
+
+
+
+-- CREATING
+
+
+{-| Create a custom keyframe animation from a list of keyframes.
+
+    keyframes
+        [ keyframe 0 [ Property.opacity 0, Property.translateY 20 ]
+        , keyframe 100 [ Property.opacity 1, Property.translateY 0 ]
+        ]
+-}
+keyframes : List Keyframe -> Animation
+keyframes kfs =
+    Animation
+        { kfs = kfs
+        , dur = 300
+        , del = 0
+        , easing = Easing.ease
+        , iters = Count 1
+        , dir = Normal
+        , fill = NoFill
+        , reduced = ReduceToFade
+        }
+
+
+{-| Create a single keyframe at a given percentage with given properties.
+The percentage should be between 0 and 100.
+-}
+keyframe : Float -> List Property -> Keyframe
+keyframe =
+    Keyframe
+
+
+{-| Create a simple two-state animation from start properties to end properties.
+
+    fromTo [ Property.opacity 0 ] [ Property.opacity 1 ]
+-}
+fromTo : List Property -> List Property -> Animation
+fromTo startProps endProps =
+    keyframes
+        [ Keyframe 0 startProps
+        , Keyframe 100 endProps
+        ]
+
+
+
+-- NAMED ANIMATIONS
+
+
+{-| Fade in from transparent to opaque. Duration: 300ms. -}
+fadeIn : Animation
+fadeIn =
+    fromTo [ Property.opacity 0 ] [ Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Fade out from opaque to transparent. Duration: 300ms. -}
+fadeOut : Animation
+fadeOut =
+    fromTo [ Property.opacity 1 ] [ Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Slide in from the left by a given number of pixels. -}
+slideInLeft : Float -> Animation
+slideInLeft px =
+    fromTo
+        [ Property.translateX (negate px), Property.opacity 0 ]
+        [ Property.translateX 0, Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Slide in from the right by a given number of pixels. -}
+slideInRight : Float -> Animation
+slideInRight px =
+    fromTo
+        [ Property.translateX px, Property.opacity 0 ]
+        [ Property.translateX 0, Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Slide in from the top by a given number of pixels. -}
+slideInTop : Float -> Animation
+slideInTop px =
+    fromTo
+        [ Property.translateY (negate px), Property.opacity 0 ]
+        [ Property.translateY 0, Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Slide in from the bottom by a given number of pixels. -}
+slideInBottom : Float -> Animation
+slideInBottom px =
+    fromTo
+        [ Property.translateY px, Property.opacity 0 ]
+        [ Property.translateY 0, Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Slide out to the left by a given number of pixels. -}
+slideOutLeft : Float -> Animation
+slideOutLeft px =
+    fromTo
+        [ Property.translateX 0, Property.opacity 1 ]
+        [ Property.translateX (negate px), Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Slide out to the right by a given number of pixels. -}
+slideOutRight : Float -> Animation
+slideOutRight px =
+    fromTo
+        [ Property.translateX 0, Property.opacity 1 ]
+        [ Property.translateX px, Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Slide out to the top by a given number of pixels. -}
+slideOutTop : Float -> Animation
+slideOutTop px =
+    fromTo
+        [ Property.translateY 0, Property.opacity 1 ]
+        [ Property.translateY (negate px), Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Slide out to the bottom by a given number of pixels. -}
+slideOutBottom : Float -> Animation
+slideOutBottom px =
+    fromTo
+        [ Property.translateY 0, Property.opacity 1 ]
+        [ Property.translateY px, Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Scale up from 0 to full size. -}
+zoomIn : Animation
+zoomIn =
+    fromTo
+        [ Property.scaleXY 0, Property.opacity 0 ]
+        [ Property.scaleXY 1, Property.opacity 1 ]
+        |> fillMode Forwards
+
+
+{-| Scale down from full size to 0. -}
+zoomOut : Animation
+zoomOut =
+    fromTo
+        [ Property.scaleXY 1, Property.opacity 1 ]
+        [ Property.scaleXY 0, Property.opacity 0 ]
+        |> fillMode Forwards
+
+
+{-| Bounce animation with three bounces of decreasing height. -}
+bounce : Animation
+bounce =
+    keyframes
+        [ Keyframe 0 [ Property.translateY 0 ]
+        , Keyframe 20 [ Property.translateY -30 ]
+        , Keyframe 40 [ Property.translateY 0 ]
+        , Keyframe 60 [ Property.translateY -15 ]
+        , Keyframe 80 [ Property.translateY 0 ]
+        , Keyframe 90 [ Property.translateY -4 ]
+        , Keyframe 100 [ Property.translateY 0 ]
+        ]
+        |> duration 600
+
+
+{-| Pulsing scale animation that scales up slightly then back. -}
+pulse : Animation
+pulse =
+    keyframes
+        [ Keyframe 0 [ Property.scaleXY 1 ]
+        , Keyframe 50 [ Property.scaleXY 1.05 ]
+        , Keyframe 100 [ Property.scaleXY 1 ]
+        ]
+        |> duration 600
+
+
+{-| Continuous rotation animation (360 degrees). -}
+spin : Animation
+spin =
+    keyframes
+        [ Keyframe 0 [ Property.rotate 0 ]
+        , Keyframe 100 [ Property.rotate 360 ]
+        ]
+        |> withEasing Easing.linear
+        |> iterations Infinite
+
+
+{-| Horizontal shake animation. -}
+shake : Animation
+shake =
+    keyframes
+        [ Keyframe 0 [ Property.translateX 0 ]
+        , Keyframe 10 [ Property.translateX -10 ]
+        , Keyframe 20 [ Property.translateX 10 ]
+        , Keyframe 30 [ Property.translateX -10 ]
+        , Keyframe 40 [ Property.translateX 10 ]
+        , Keyframe 50 [ Property.translateX -10 ]
+        , Keyframe 60 [ Property.translateX 10 ]
+        , Keyframe 70 [ Property.translateX -10 ]
+        , Keyframe 80 [ Property.translateX 10 ]
+        , Keyframe 90 [ Property.translateX -5 ]
+        , Keyframe 100 [ Property.translateX 0 ]
+        ]
+        |> duration 500
+
+
+
+-- CONFIGURATION
+
+
+{-| Set the animation duration in milliseconds.
+
+    fadeIn |> duration 300
+-}
+duration : Float -> Animation -> Animation
+duration d (Animation anim) =
+    Animation { anim | dur = d }
+
+
+{-| Set the animation delay in milliseconds.
+
+    fadeIn |> delay 100
+-}
+delay : Float -> Animation -> Animation
+delay d (Animation anim) =
+    Animation { anim | del = d }
+
+
+{-| Set the easing function for the animation.
+
+    fadeIn |> withEasing Easing.easeOut
+-}
+withEasing : Easing -> Animation -> Animation
+withEasing e (Animation anim) =
+    Animation { anim | easing = e }
+
+
+{-| Set how many times the animation repeats.
+
+    spin |> iterations Infinite
+-}
+iterations : Iterations -> Animation -> Animation
+iterations i (Animation anim) =
+    Animation { anim | iters = i }
+
+
+{-| Set the animation direction.
+
+    bounce |> direction Alternate
+-}
+direction : Direction -> Animation -> Animation
+direction d (Animation anim) =
+    Animation { anim | dir = d }
+
+
+{-| Set the fill mode (what styles apply before/after).
+
+    fadeIn |> fillMode Forwards
+-}
+fillMode : FillMode -> Animation -> Animation
+fillMode fm (Animation anim) =
+    Animation { anim | fill = fm }
+
+
+{-| Set the reduced motion strategy.
+
+    spin |> reducedMotion ReduceToInstant
+-}
+reducedMotion : ReducedMotionStrategy -> Animation -> Animation
+reducedMotion rm (Animation anim) =
+    Animation { anim | reduced = rm }
+
+
+
+-- RENDERING
+
+
+{-| Generate a deterministic animation name from the animation definition.
+The name is based on a hash of the keyframes for deduplication.
+-}
+toAnimationName : Animation -> String
+toAnimationName (Animation anim) =
+    "canopy-anim-" ++ hashKeyframes anim.kfs
+
+
+{-| Convert an Animation to raw CSS strings for use with css-in-canopy or
+external stylesheets.
+
+Returns `{ animationCss : String, keyframesCss : String }`.
+-}
+toCss : Animation -> { animationCss : String, keyframesCss : String }
+toCss (Animation anim) =
+    let
+        animName =
+            toAnimationName (Animation anim)
+
+        keyframesCssStr =
+            renderKeyframesRule animName anim.kfs
+
+        animationCssStr =
+            renderAnimationShorthand animName anim
+
+        reducedCss =
+            renderReducedMotion animName anim
+    in
+    { animationCss = animationCssStr
+    , keyframesCss = keyframesCssStr ++ reducedCss
+    }
+
+
+renderAnimationShorthand : String -> { kfs : List Keyframe, dur : Float, del : Float, easing : Easing, iters : Iterations, dir : Direction, fill : FillMode, reduced : ReducedMotionStrategy } -> String
+renderAnimationShorthand animName anim =
+    animName
+        ++ " "
+        ++ String.fromFloat anim.dur
+        ++ "ms"
+        ++ " "
+        ++ (Maybe.withDefault "ease" (Easing.toCssString anim.easing))
+        ++ " "
+        ++ String.fromFloat anim.del
+        ++ "ms"
+        ++ " "
+        ++ iterationsToCss anim.iters
+        ++ " "
+        ++ directionToCss anim.dir
+        ++ " "
+        ++ fillModeToCss anim.fill
+
+
+renderKeyframesRule : String -> List Keyframe -> String
+renderKeyframesRule animName kfs =
+    "@keyframes "
+        ++ animName
+        ++ " { "
+        ++ String.join " " (List.map renderKeyframe kfs)
+        ++ " }"
+
+
+renderKeyframe : Keyframe -> String
+renderKeyframe (Keyframe pct props) =
+    String.fromFloat pct
+        ++ "% { "
+        ++ renderProperties props
+        ++ " }"
+
+
+renderProperties : List Property -> String
+renderProperties props =
+    let
+        transforms =
+            List.filterMap extractTransform props
+
+        nonTransforms =
+            List.filter (not << isTransformProp) props
+
+        transformStr =
+            if List.isEmpty transforms then
+                ""
+            else
+                "transform: " ++ String.join " " transforms ++ ";"
+
+        propsStr =
+            String.join " " (List.map renderSingleProperty nonTransforms)
+    in
+    String.join " " (List.filter (not << String.isEmpty) [ propsStr, transformStr ])
+
+
+extractTransform : Property -> Maybe String
+extractTransform prop =
+    case prop of
+        Property.TranslateX v ->
+            Just ("translateX(" ++ String.fromFloat v ++ "px)")
+
+        Property.TranslateY v ->
+            Just ("translateY(" ++ String.fromFloat v ++ "px)")
+
+        Property.TranslateZ v ->
+            Just ("translateZ(" ++ String.fromFloat v ++ "px)")
+
+        Property.ScaleX v ->
+            Just ("scale(" ++ String.fromFloat v ++ ")")
+
+        Property.ScaleY v ->
+            Just ("scaleY(" ++ String.fromFloat v ++ ")")
+
+        Property.Rotate v ->
+            Just ("rotate(" ++ String.fromFloat v ++ "deg)")
+
+        Property.RotateX v ->
+            Just ("rotateX(" ++ String.fromFloat v ++ "deg)")
+
+        Property.RotateY v ->
+            Just ("rotateY(" ++ String.fromFloat v ++ "deg)")
+
+        Property.RotateZ v ->
+            Just ("rotateZ(" ++ String.fromFloat v ++ "deg)")
+
+        Property.SkewX v ->
+            Just ("skewX(" ++ String.fromFloat v ++ "deg)")
+
+        Property.SkewY v ->
+            Just ("skewY(" ++ String.fromFloat v ++ "deg)")
+
+        _ ->
+            Nothing
+
+
+isTransformProp : Property -> Bool
+isTransformProp prop =
+    case extractTransform prop of
+        Just _ ->
+            True
+
+        Nothing ->
+            False
+
+
+renderSingleProperty : Property -> String
+renderSingleProperty prop =
+    let
+        ( name, value ) =
+            Property.toCssString prop
+    in
+    name ++ ": " ++ value ++ ";"
+
+
+renderReducedMotion : String -> { kfs : List Keyframe, dur : Float, del : Float, easing : Easing, iters : Iterations, dir : Direction, fill : FillMode, reduced : ReducedMotionStrategy } -> String
+renderReducedMotion animName anim =
+    case anim.reduced of
+        NoReduction ->
+            ""
+
+        ReduceToInstant ->
+            " @media (prefers-reduced-motion: reduce) { @keyframes "
+                ++ animName
+                ++ " { 0% { opacity: 1; } 100% { opacity: 1; } } }"
+
+        ReduceToFade ->
+            " @media (prefers-reduced-motion: reduce) { @keyframes "
+                ++ animName
+                ++ " { 0% { opacity: 0; } 100% { opacity: 1; } } }"
+
+        ReduceToCrossfade ->
+            " @media (prefers-reduced-motion: reduce) { @keyframes "
+                ++ animName
+                ++ " { 0% { opacity: 0; } 100% { opacity: 1; } } }"
+
+
+iterationsToCss : Iterations -> String
+iterationsToCss iters =
+    case iters of
+        Count n ->
+            String.fromInt n
+
+        Infinite ->
+            "infinite"
+
+
+directionToCss : Direction -> String
+directionToCss dir =
+    case dir of
+        Normal ->
+            "normal"
+
+        Reverse ->
+            "reverse"
+
+        Alternate ->
+            "alternate"
+
+        AlternateReverse ->
+            "alternate-reverse"
+
+
+fillModeToCss : FillMode -> String
+fillModeToCss fm =
+    case fm of
+        NoFill ->
+            "none"
+
+        Forwards ->
+            "forwards"
+
+        Backwards ->
+            "backwards"
+
+        Both ->
+            "both"
+
+
+{-| Generate a simple hash string from a list of keyframes.
+Uses a basic string hash algorithm for deterministic naming.
+-}
+hashKeyframes : List Keyframe -> String
+hashKeyframes kfs =
+    let
+        input =
+            String.join "|" (List.map keyframeToString kfs)
+    in
+    simpleHash input
+
+
+keyframeToString : Keyframe -> String
+keyframeToString (Keyframe pct props) =
+    String.fromFloat pct ++ ":" ++ String.join "," (List.map propToString props)
+
+
+propToString : Property -> String
+propToString prop =
+    let
+        ( name, value ) =
+            Property.toCssString prop
+    in
+    name ++ "=" ++ value
+
+
+{-| A simple string hash function that produces a hex-like string.
+Deterministic across runs for the same input.
+-}
+simpleHash : String -> String
+simpleHash str =
+    let
+        hash =
+            String.foldl (\c acc -> (acc * 31 + Char.toCode c) |> modBy 2147483647) 0 str
+    in
+    intToHex hash
+
+
+{-| Convert a non-negative integer to a hex string. -}
+intToHex : Int -> String
+intToHex n =
+    if n == 0 then
+        "0"
+    else
+        intToHexHelper n ""
+
+
+intToHexHelper : Int -> String -> String
+intToHexHelper n acc =
+    if n <= 0 then
+        acc
+    else
+        let
+            digit =
+                modBy 16 n
+
+            c =
+                if digit < 10 then
+                    String.fromInt digit
+                else
+                    String.fromChar (Char.fromCode (Char.toCode 'a' + digit - 10))
+        in
+        intToHexHelper (n // 16) (c ++ acc)

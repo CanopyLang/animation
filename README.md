@@ -131,3 +131,24 @@ Every animation automatically includes `@media (prefers-reduced-motion: reduce)`
 | `stiff` | 210 | 20 | Snappy, responsive |
 | `slow` | 120 | 26 | Heavy, deliberate |
 | `molasses` | 60 | 35 | Very slow, viscous |
+
+## Colours
+
+Colour properties (`backgroundColor`, `borderColor`, `color`) take an
+`Animation.Property.Color` (RGB 0–255, alpha 0–1) so they can be interpolated
+component-wise. Build one with `rgb` / `rgba`, from a hex string with `hex`, or
+from any canopy/color value with `fromColor`. All parsing is canopy/color's:
+
+```canopy
+import Animation.Property as Property
+import Color.Names
+
+Property.hex "#ff8800"                                   -- Just (Rgba 255 136 0 1)
+Property.hex "#ff880080"                                 -- #RGBA / #RRGGBBAA work too
+Color.Names.fromCssString "hsl(30deg 100% 50% / 0.5)"
+    |> Maybe.map Property.fromColor                      -- any CSS colour
+```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).

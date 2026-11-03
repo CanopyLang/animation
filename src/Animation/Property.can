@@ -5,7 +5,7 @@ module Animation.Property exposing
     , skewX, skewY
     , width, height, padding, margin, borderRadius, fontSize
     , backgroundColor, borderColor, color
-    , rgba, rgb, hex
+    , rgba, rgb, hex, fromColor
     , custom
     , interpolate
     , toCssString
@@ -26,7 +26,7 @@ Provides a type-safe representation of CSS properties that can be interpolated.
 
 ## Color
 @docs backgroundColor, borderColor, color
-@docs rgba, rgb, hex
+@docs rgba, rgb, hex, fromColor
 
 ## Custom
 @docs custom
@@ -40,6 +40,8 @@ Provides a type-safe representation of CSS properties that can be interpolated.
 # Types
 @docs Property, Color
 -}
+
+import Color as CanopyColor
 
 
 {-| An animatable CSS property with a typed value.
@@ -216,67 +218,34 @@ rgb r g b =
     Rgba r g b 1.0
 
 
-{-| Parse a hex color string like "#ff0000" or "#f00" into a Color.
+{-| Parse a hex color string into a Color: `#RGB`, `#RGBA`, `#RRGGBB` or
+`#RRGGBBAA`, with or without the leading `#`, case-insensitive.
 Returns Nothing if the string is not a valid hex color.
+Parsing is canopy/color's `Color.fromHex`.
+
+    hex "#ff8800" == Just (rgb 255 136 0)
+    hex "#ff000080" == Just (rgba 255 0 0 0.5019607843137255)
+
 -}
 hex : String -> Maybe Color
 hex str =
+    Maybe.map fromColor (CanopyColor.fromHex str)
+
+
+{-| Convert a canopy/color `Color.Color` into an animatable Color.
+
+    fromColor (Color.rgb255 255 99 71) == rgb 255 99 71
+
+Use it with any canopy/color constructor or parser, for example
+`Color.Names.fromCssString "rgb(255 99 71 / 50%)"`.
+-}
+fromColor : CanopyColor.Color -> Color
+fromColor c =
     let
-        cleaned =
-            if String.startsWith "#" str then
-                String.dropLeft 1 str
-            else
-                str
+        channels =
+            CanopyColor.toRgba c
     in
-    if String.length cleaned == 6 then
-        parseHex6 cleaned
-    else if String.length cleaned == 3 then
-        parseHex3 cleaned
-    else
-        Nothing
-
-
-parseHex6 : String -> Maybe Color
-parseHex6 s =
-    Maybe.map3
-        (\r g b -> Rgba (toFloat r) (toFloat g) (toFloat b) 1.0)
-        (hexPairToInt (String.slice 0 2 s))
-        (hexPairToInt (String.slice 2 4 s))
-        (hexPairToInt (String.slice 4 6 s))
-
-
-parseHex3 : String -> Maybe Color
-parseHex3 s =
-    let
-        expand c =
-            String.fromChar c ++ String.fromChar c
-    in
-    case String.toList s of
-        [ r, g, b ] ->
-            parseHex6 (expand r ++ expand g ++ expand b)
-
-        _ ->
-            Nothing
-
-
-hexPairToInt : String -> Maybe Int
-hexPairToInt s =
-    case String.toList (String.toLower s) of
-        [ h, l ] ->
-            Maybe.map2 (\hi lo -> hi * 16 + lo) (hexCharToInt h) (hexCharToInt l)
-
-        _ ->
-            Nothing
-
-
-hexCharToInt : Char -> Maybe Int
-hexCharToInt c =
-    if Char.isDigit c then
-        Just (Char.toCode c - Char.toCode '0')
-    else if c >= 'a' && c <= 'f' then
-        Just (Char.toCode c - Char.toCode 'a' + 10)
-    else
-        Nothing
+    Rgba (channels.red * 255) (channels.green * 255) (channels.blue * 255) channels.alpha
 
 
 {-| A custom CSS property with a property name and value string.

@@ -1,6 +1,7 @@
 module Test.Property exposing (main, tests)
 
 import Animation.Property as Property exposing (Property(..), Color(..))
+import Color as CanopyColor
 import Test exposing (..)
 import Expect exposing (FloatingPointTolerance(..))
 
@@ -285,8 +286,57 @@ hexParsingTests =
             Expect.equal Nothing (Property.hex "xyz")
         , test "parse empty string returns Nothing" <| \() ->
             Expect.equal Nothing (Property.hex "")
-        , test "parse 4-digit string returns Nothing" <| \() ->
-            Expect.equal Nothing (Property.hex "abcd")
+        , test "parse 5-digit string returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.hex "#abcde")
+        , test "parse non-hex digits returns Nothing" <| \() ->
+            Expect.equal Nothing (Property.hex "#ggg")
+        , test "parse 4-digit #RGBA hex" <| \() ->
+            case Property.hex "#f008" of
+                Just (Rgba r g b a) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 255 r
+                        , \() -> Expect.within (Absolute 0.01) 0 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        , \() -> Expect.within (Absolute 0.01) (136.0 / 255.0) a
+                        ]
+                        ()
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "parse 8-digit #RRGGBBAA hex" <| \() ->
+            case Property.hex "#00ff0080" of
+                Just (Rgba r g b a) ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 0 r
+                        , \() -> Expect.within (Absolute 0.01) 255 g
+                        , \() -> Expect.within (Absolute 0.01) 0 b
+                        , \() -> Expect.within (Absolute 0.01) (128.0 / 255.0) a
+                        ]
+                        ()
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "parse mid-range channel" <| \() ->
+            case Property.hex "#ff8800" of
+                Just (Rgba _ g _ _) ->
+                    Expect.within (Absolute 0.01) 136 g
+
+                Nothing ->
+                    Expect.fail "Expected Just Color"
+        , test "fromColor scales channels to 0-255" <| \() ->
+            case Property.fromColor (CanopyColor.rgba255 255 99 71 0.5) of
+                Rgba r g b a ->
+                    Expect.all
+                        [ \() -> Expect.within (Absolute 0.01) 255 r
+                        , \() -> Expect.within (Absolute 0.01) 99 g
+                        , \() -> Expect.within (Absolute 0.01) 71 b
+                        , \() -> Expect.within (Absolute 0.01) 0.5 a
+                        ]
+                        ()
+        , test "fromColor output feeds toCssString" <| \() ->
+            Expect.equal
+                ( "color", "rgba(0, 0, 255, 1)" )
+                (Property.toCssString (Property.color (Property.fromColor (CanopyColor.rgb255 0 0 255))))
         , test "parse hex with uppercase" <| \() ->
             case Property.hex "#FF8800" of
                 Just (Rgba r _ _ _) ->
